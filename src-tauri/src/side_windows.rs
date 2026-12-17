@@ -2,9 +2,9 @@
 //! beside the host list rather than in place of its screen, so the host list
 //! keeps what it shows (decision `about-is-a-window-of-its-own`).
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewWindowBuilder};
 
-use crate::frame;
+use crate::{desk_pages, frame};
 
 /// The label of the About window.
 pub const ABOUT_WINDOW: &str = "about";
@@ -20,20 +20,17 @@ fn open_side(app: &AppHandle, label: &str, view: &str, size: (f64, f64)) -> taur
         window.show()?;
         return window.set_focus();
     }
-    let window = WebviewWindowBuilder::new(
-        app,
-        label,
-        WebviewUrl::App(format!("index.html#{view}").into()),
-    )
-    .title("ahp-desk")
-    .decorations(false)
-    .transparent(true)
-    .shadow(false)
-    .inner_size(size.0, size.1)
-    .resizable(false)
-    .maximizable(false)
-    .center()
-    .build()?;
+    let window =
+        WebviewWindowBuilder::new(app, label, desk_pages::page(&format!("index.html#{view}")))
+            .title("ahp-desk")
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .inner_size(size.0, size.1)
+            .resizable(false)
+            .maximizable(false)
+            .center()
+            .build()?;
     frame::round_corners(&window);
     Ok(())
 }

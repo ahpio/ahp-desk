@@ -1,5 +1,6 @@
 mod about;
 mod app_window;
+mod desk_pages;
 mod frame;
 mod hosts;
 mod local_ahpd;
@@ -14,7 +15,7 @@ mod tray;
 mod ui_source;
 mod updates;
 
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 
 use crate::app_window::AppWindows;
 use crate::hosts::HostStore;
@@ -58,6 +59,8 @@ pub fn run() {
                 .clone();
             ui_source::handle(source, ctx, request, responder);
         })
+        // The host list, About and Updates, at an origin of the desk's own.
+        .register_uri_scheme_protocol(desk_pages::SCHEME, desk_pages::handle)
         .setup(|app| {
             // AHP_DESK_CONFIG_DIR runs the desk on another host list, as a test
             // does, so it never reads or writes the user's own hosts, nor moves
@@ -89,7 +92,7 @@ pub fn run() {
             app.manage(LocalAhpd::new(app.handle())?);
             app.manage(ui_source::resolve(app.handle())?);
             // Frameless and rounded, as an app window; the host list draws its title bar.
-            let shell = WebviewWindowBuilder::new(app, SHELL_WINDOW, WebviewUrl::App("/".into()))
+            let shell = WebviewWindowBuilder::new(app, SHELL_WINDOW, desk_pages::page("/"))
                 .title("ahp-desk")
                 .decorations(false)
                 .transparent(true)
