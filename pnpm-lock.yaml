@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@ahpd/web':
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.11.0
+        version: 0.11.0
       '@tauri-apps/cli':
         specifier: ^2.11.2
         version: 2.12.1
@@ -22,8 +22,8 @@ importers:
         version: 2.12.3
     devDependencies:
       '@ahpd/web':
-        specifier: 0.8.0
-        version: 0.8.0
+        specifier: 0.11.0
+        version: 0.11.0
       typescript:
         specifier: ^5.9.3
         version: 5.9.3
@@ -76,12 +76,12 @@ importers:
 
 packages:
 
-  '@ahpd/web@0.8.0':
-    resolution: {integrity: sha512-wUHWhOxYWVngscYLSTw9OGM3jlPu9yz62ZRE7SqUzejYS0ZvW3RcotavP462Fo+j5Ggxt/5prm7uhopf9tMf/w==}
+  '@ahpd/web@0.11.0':
+    resolution: {integrity: sha512-jr92ToRsin4PynBCVoUAa7LFUh6txEgvpMQ6XlJ7+aaT2HaS8KCQQEhDWeC0Bo6uAXsej1ZyumCNnDZhwym2zw==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
-      '@ahpd/sdk': '>=0.9'
+      '@ahpd/sdk': '>=0.16.0 <0.18.0-0'
     peerDependenciesMeta:
       '@ahpd/sdk':
         optional: true
@@ -112,6 +112,202 @@ packages:
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
+
+  '@mermaid-js/core@13.0.0-alpha.3':
+    resolution: {integrity: sha512-U8Mmqg2DU4CKqQTm2zmwKMGYWenOdpgBrm76lLKZrpvpfeG4MgmGD7hQPXHTMkBQXNmxIGVbHiiqOSUXfi+t+A==}
+    engines: {node: '>=20'}
+
+  '@mermaid-js/diagram-agentflow@13.0.0-alpha.1':
+    resolution: {integrity: sha512-9fVwM3i3CbvJ+9FkNjcXx25fQ8aAF76/y6eW9qMAWBTbEZrXbhbF1glcVuDxagvztvKwn2YyGZvxM19GVCYvvA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-architecture@13.0.0-alpha.1':
+    resolution: {integrity: sha512-wtzz1AEky98Y5xixC0gAIcooA5KIRKPuEujeHiw1+8MLVNHcXQhp3juNhhsLW/p3Y2Che2Dg2Hk+aJilbYkeyQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-block@13.0.0-alpha.1':
+    resolution: {integrity: sha512-+p/h+dN914+29YulHo6+aFv9+Gkx+ktq7dxw9lW/zHyrtdiDtOZnO6g5GCk051AHFckmPJarimy6xiN0aCZeKA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-c4@13.0.0-alpha.1':
+    resolution: {integrity: sha512-jj/HrOuWY0GFJennQ8EEQ4a8LfaAuFbmXEJ3I4jjLTAMFkVtmDdweUVWaUY/LN8eBUZBQ3M6/Jro2+JKfBbs7w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-class@13.0.0-alpha.3':
+    resolution: {integrity: sha512-ba8nquzXemIK5HP3kSP++oY/oUgMhH8vuV1n0XtP6lOdvuNdRrXO/DFzaTBmdBCeiegPEJgfEbKNDcAh9TSGHw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-cynefin@13.0.0-alpha.3':
+    resolution: {integrity: sha512-qNXIGWlfWgxVOFQPwScIAgUwmVqrtqQJX4Ll82QqCscvCHs8GatuEcUHzgB2MBi/VUI43zZ9cLkNuI7jAH16zg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-er@13.0.0-alpha.3':
+    resolution: {integrity: sha512-3uU7BfyzIqFtIr58FYf+zqXLtGhgTM4veW6GI5zo2xLdCpysUq1OEt2ksDM6T91u9pMb0i9+OdtTZdMYapmmMw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-eventmodeling@13.0.0-alpha.1':
+    resolution: {integrity: sha512-oXjesA2iVCXecKKEepKg/1BpeoAP7E7kqSQqRKiB9ot/Yr2ZCQLbaKG4Utj6PJIGhKs8DGw17VV+cT8ZESkOOA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-flowchart@13.0.0-alpha.3':
+    resolution: {integrity: sha512-QUds+JHoQJh775LjdcHUu2D34xmH71RApUSwh1UrGA5hpJnMkGhzaffLH2nSXBIi9wMOCFanbMOrIoBo1l9YAQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-gantt@13.0.0-alpha.2':
+    resolution: {integrity: sha512-lgyxgzjLNQEYKmiQa407g9bBLuZhkyNFGqKSRVhv436dJueTWSSsawa3CIzcK+xH9oS4i5K9eST1uD7TBrUNlA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-gitgraph@13.0.0-alpha.2':
+    resolution: {integrity: sha512-yrG981L37kVPPK5uy00ZYue0Bb2RrcXsVtPrEBnORW2GuVybdtMYKUzhjjQcKzEg9LhYyV8IKPnmEDCs+Nre9g==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-info@13.0.0-alpha.2':
+    resolution: {integrity: sha512-nD6hdAaRZNVZndr3ETiwKrGU4tXrWpigpuF7e0YmKmOsNprnNf4lP2/tC90C1COi7PdxY0GlnbbGdPS4xkyheQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-ishikawa@13.0.0-alpha.1':
+    resolution: {integrity: sha512-UsZj84z41JsNoKPvgDq30lUgqjb6xuHJftZkPmvz8A+3KSYjSBLefcGURFdPg1PRk6x4jFgNZLscz4gQ9pvlrg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-journey@13.0.0-alpha.3':
+    resolution: {integrity: sha512-IipC6UgiRAr72vQRWd0fuomVukSwk+K1UgQd/dIIyLhiI+EOd9xoWJn3YNcp1s0oqc9f+256JF+WHi5jXjgwAA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-kanban@13.0.0-alpha.2':
+    resolution: {integrity: sha512-kMz5xaxwz59H+yPAt53wUfedNYWnIctfSK2TqliKJSZCpyummPP9ZXzjeOtXqFa4H+sruumZh9r1XCo8SbwVTg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-mindmap@13.0.0-alpha.2':
+    resolution: {integrity: sha512-VHicm4w4h6YjIl3qbwSSeuPaqIgOHhU3+c9j0mvOZAaOn3Fkxz9zOj9wb1WgYn5KSrUOo/XdcMYN6KuiX7P4FQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-packet@13.0.0-alpha.2':
+    resolution: {integrity: sha512-BhXickgMd63EZ3/mSEwIKNL1XYJ+AUljH3V0BoguagM8nBOFh0YXCSpWHs2Xl5npwlvHzyFtSc7VzUFwJkSJQw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-pie@13.0.0-alpha.3':
+    resolution: {integrity: sha512-/tHNgZNbBzgLMR5BVqdej3juEfLbDVKTEa51okxFr16hYZtZsloIBd5Wymfv0H7knwBox4uQ0izxKK7/imzJJQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-quadrant@13.0.0-alpha.3':
+    resolution: {integrity: sha512-syVZjysjmo/yBc6plnyycqvwGUqzL/zdxDBaA/nGRCGQ3qZggLVmbO4aGKegfjtfvMVSnkqfAbUFspR1i1aGwQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-radar@13.0.0-alpha.2':
+    resolution: {integrity: sha512-K71oi1UEv+C7PcaV3eurXocGS/WQUTm9q+n/OoN8n8teFPErhjWYtC/OzXoTV5Hx+9aHuoNDADgTcrawg0E8ww==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-railroad@13.0.0-alpha.1':
+    resolution: {integrity: sha512-dnEhKpzdH6GHKt7T8/mLTxfKAM62lq4k8jxUXaLKET3UELo/e34h17k7UVhFgFzu7WGNJ90si6d6qq5me+rrlg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-requirement@13.0.0-alpha.1':
+    resolution: {integrity: sha512-wlL3UPGXV07aJPzOqOvhf2isJr4flMBzMY0qqvkcwYKkaw8H5oy6cY7kNvmpUrmwOQFP7TTlz0D2Ig/uSLbWLA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-sankey@13.0.0-alpha.2':
+    resolution: {integrity: sha512-xHafG33o55H+LWtYfOPBs6+D1vKaw1CfUaO44iwCIO+tUNtuF+DczZ2VZt90srS6URbiK2edhHRV1LuQPlEfWw==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-sequence@13.0.0-alpha.3':
+    resolution: {integrity: sha512-VPBD8sRFrnaWxIHYDEgGQwm3BX/haWh/V0f+p+Q2o7jPlPgA/cBWw3b2q6u40BejKf/1d8kH1lFnhiLmxbUSsg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-state@13.0.0-alpha.3':
+    resolution: {integrity: sha512-fejgPG+Ylo9J4CVv6omx2Fc6V7Un7sJttxaCaOEl/MgD5xVZT1VTIjFMeTnf0zE6cFa3Sc0yE4fr0qIlRPcoCg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-timeline@13.0.0-alpha.3':
+    resolution: {integrity: sha512-uj4ufhVRFkD3ws1Oqeeg5JDiwg+wf68gRhQMQV8rCDhadj+RAZ/3u+Ilt9sL0wKg2f4TUQwcORZkw9EQO/NfUA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-treemap@13.0.0-alpha.2':
+    resolution: {integrity: sha512-jowzadFmBnNnsGx8WYuMv18Jv8R1eL9l7McQyVfjf/IleaM+gAS4Iaso1XNChdepETaEHVf2vAkHpKCWqhJ5VA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-treeview@13.0.0-alpha.1':
+    resolution: {integrity: sha512-0laE4Rq48k1vZn7MhvDMXGEMkyWCRbrbxTexTUV23cTgYDAtQ8HPqfDk0inNhFA7Z3D4IKuQi6IEhuMc5jGwAg==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-usecase@13.0.0-alpha.1':
+    resolution: {integrity: sha512-VuFQyNdU92emNRhodTJzOd1JQ4q9ri5xBjlXGEva+hAGarGwEzG5mEVYnEExWTfI5XyxTD0Ac1wxOP24ekw2uA==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-venn@13.0.0-alpha.2':
+    resolution: {integrity: sha512-s9MNTmkT8wCGKgaso8K534XgK83yYb4E7KM5F82ITbulWI4prtUkON21wZ5U8TPWZ5YGkRbxZrMmB7NZEark3A==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-wardley@13.0.0-alpha.2':
+    resolution: {integrity: sha512-1MVU/oZ7etUEM/5QXwPqAWlEpof0H61Q/gYwavp6Vr3GT61RRV9FcJT3Xbo/oSyGuSxauznIWVxuYVZINXBNtQ==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-xychart@13.0.0-alpha.2':
+    resolution: {integrity: sha512-iCyFKWrIGmccq5hIIHZOt6nvPe3uC73rFmyXa8on86xR6/4CPn2fSxgSgZAwwZym+k8hKpSt4WX8BO4Y/DJm1Q==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
 
   '@microsoft/agent-host-protocol@1.0.0':
     resolution: {integrity: sha512-swjikGoqZ/bv3Mn4vkkLzwpmS/j9tV7Aas7ruD2a/R3KVsUlokwCJNSET57mdsmZLMnrawDaCr/ctufbpjE4iA==}
@@ -492,6 +688,11 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
+  mermaid@13.0.0-alpha.3:
+    resolution: {integrity: sha512-zpMUvLI1Dnydh35vIKjlaD6rYkxflUSTLNUQiEE3xZimqGz7ddF5OiYWTI0gyV1UM2vMcpTcJSmgdIB2hd1p3A==}
+    engines: {node: '>=20'}
+    hasBin: true
+
   nanoid@3.3.20:
     resolution: {integrity: sha512-uKdg2G3GNCKQn9byYOpxbGqrT2fGO5KRt5J/8b3pok8rT6qxGWF6hxMyJiEYtAf+FVyYuD9hRaDqX5uPFYJ4ZQ==}
     engines: {node: ^10 || ^12 || ^13.7 || ^14 || >=15.0.1}
@@ -667,13 +868,14 @@ packages:
 
 snapshots:
 
-  '@ahpd/web@0.8.0':
+  '@ahpd/web@0.11.0':
     dependencies:
       '@cofold/bood': 0.2.1
       '@cofold/commands': 0.3.0
       '@cofold/config': 0.3.1
       '@cofold/remote': 0.5.0
       '@cofold/terminal': 0.3.0
+      mermaid: 13.0.0-alpha.3
       yaml: 2.9.1
 
   '@cofold/bood@0.2.1': {}
@@ -697,6 +899,136 @@ snapshots:
       '@cofold/commands': 0.3.0
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
+
+  '@mermaid-js/core@13.0.0-alpha.3': {}
+
+  '@mermaid-js/diagram-agentflow@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-architecture@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-block@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-c4@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-class@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-cynefin@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-er@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-eventmodeling@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-flowchart@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-gantt@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-gitgraph@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-info@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-ishikawa@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-journey@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-kanban@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-mindmap@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-packet@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-pie@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-quadrant@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-radar@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-railroad@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-requirement@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-sankey@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-sequence@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-state@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-timeline@13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-treemap@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-treeview@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-usecase@13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-venn@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-wardley@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+
+  '@mermaid-js/diagram-xychart@13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)':
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
 
   '@microsoft/agent-host-protocol@1.0.0': {}
 
@@ -953,6 +1285,42 @@ snapshots:
   magic-string@0.30.21:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  mermaid@13.0.0-alpha.3:
+    dependencies:
+      '@mermaid-js/core': 13.0.0-alpha.3
+      '@mermaid-js/diagram-agentflow': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-architecture': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-block': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-c4': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-class': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-cynefin': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-er': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-eventmodeling': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-flowchart': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-gantt': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-gitgraph': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-info': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-ishikawa': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-journey': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-kanban': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-mindmap': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-packet': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-pie': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-quadrant': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-radar': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-railroad': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-requirement': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-sankey': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-sequence': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-state': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-timeline': 13.0.0-alpha.3(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-treemap': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-treeview': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-usecase': 13.0.0-alpha.1(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-venn': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-wardley': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
+      '@mermaid-js/diagram-xychart': 13.0.0-alpha.2(@mermaid-js/core@13.0.0-alpha.3)
 
   nanoid@3.3.20: {}
 
