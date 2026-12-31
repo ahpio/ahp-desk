@@ -14,7 +14,7 @@ import {
   type UninstallStep,
 } from './ipc.js';
 import { InstallSteps, withStep, type StepState } from './InstallSteps.js';
-import type { HostStatus, HostStatuses, UpdateWay } from './status.js';
+import { UpdateLate, type HostStatus, type HostStatuses, type UpdateWay } from './status.js';
 import { shortUrl } from './url.js';
 import { useLocalStarting } from './useLocalStarting.js';
 import { useTunnels } from './useTunnels.js';
@@ -203,7 +203,7 @@ export function HostList({
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | UpdateLate | null>(null);
   const tunnels = useTunnels();
   const starting = useLocalStarting();
   // How each host's ahpd can be updated, asked again when the list or a host's connection changes:
@@ -249,7 +249,15 @@ export function HostList({
   };
 
   const run = (work: Promise<void>) =>
-    work.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    work.catch((err: unknown) =>
+      setError(err instanceof UpdateLate ? err : err instanceof Error ? err.message : String(err)),
+    );
+
+  // A late update's message goes once its host is back; any other error stays until a click.
+  const lateIsBack = error instanceof UpdateLate && statuses.isBack(error.hostId, error.version);
+  useEffect(() => {
+    if (lateIsBack) setError(null);
+  }, [lateIsBack]);
 
   // Plan 03 decision 6: a local ahpd the desk installed, with "Update ahpd
   // automatically" on, updates while no turn runs. Once per version while this
@@ -292,7 +300,7 @@ export function HostList({
       )}
       {error !== null && (
         <div onClick={() => setError(null)}>
-          <ErrorText text={error} />
+          <ErrorText text={error instanceof UpdateLate ? error.message : error} />
         </div>
       )}
       <ul className="hosts">

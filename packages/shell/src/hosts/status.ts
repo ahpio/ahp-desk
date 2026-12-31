@@ -51,8 +51,22 @@ export function wayFor(host: ShellHost, version: string | null, may: boolean | n
   return may === true ? { kind: 'ahpd' } : null;
 }
 
-/** How long an update through ahpd may take to come back on the new version: npm's install, and on Windows a helper that runs it after the daemon stops. */
-const UPDATE_RETURN_MS = 3 * 60 * 1000;
+/**
+ * How long an update through ahpd may take to come back on the new version:
+ * npm's install, and on Windows a helper that runs it after the daemon stops
+ * and moves the plugins, over 3 minutes on a slow machine.
+ */
+const UPDATE_RETURN_MS = 10 * 60 * 1000;
+
+/** ahpd took an update and is not back on its version in time. It may still come: `HostStatuses.isBack` tells. */
+export class UpdateLate extends Error {
+  constructor(
+    readonly hostId: string,
+    readonly version: string,
+  ) {
+    super(t('hosts.updateLate', { version }));
+  }
+}
 
 /**
  * `SessionStatus.InProgress` of `@microsoft/agent-host-protocol`, written out
@@ -101,6 +115,8 @@ export interface HostStatuses {
   selfUpdate(host: ShellHost): Promise<boolean>;
   /** Updates the host's ahpd to `version`, the one its row named; `force` once the person confirmed over running sessions. */
   updateHost(host: ShellHost, version: string, force: boolean): Promise<void>;
+  /** Whether the host is connected on ahpd `version`, the one an update named. */
+  isBack(id: string, version: string): boolean;
 }
 
 /**
@@ -232,14 +248,13 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
     return installed;
   };
 
-  /** Resolves once the host is connected on `version`, or rejects after `UPDATE_RETURN_MS`. */
+  /** Resolves once the host is connected on `version`, or rejects with `UpdateLate` after `UPDATE_RETURN_MS`. */
   const backOn = (id: string, version: string) =>
     new Promise<void>((resolve, reject) => {
       const until = Date.now() + UPDATE_RETURN_MS;
       const look = () => {
-        const status = statuses.status(id);
-        if (status.kind === 'connected' && status.ahpd === version) resolve();
-        else if (Date.now() > until) reject(new Error(t('hosts.updateFailed', { why: t('status.noAnswer') })));
+        if (statuses.isBack(id, version)) resolve();
+        else if (Date.now() > until) reject(new UpdateLate(id, version));
         else setTimeout(look, 500);
       };
       look();
@@ -310,6 +325,10 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
       // ahpd answered before its restart; the connection drops and comes back on its own, on the new version.
       checks.delete(host.id);
       await backOn(host.id, version);
+    },
+    isBack(id, version) {
+      const status = statuses.status(id);
+      return status.kind === 'connected' && status.ahpd === version;
     },
   };
   return statuses;
