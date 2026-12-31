@@ -1,3 +1,4 @@
+import { ClientClosedError, RpcError, RpcTimeoutError, TransportError } from '@microsoft/agent-host-protocol/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../i18n.js';
 import type { ShellHost } from './ipc.js';
@@ -9,7 +10,8 @@ const MINUTE = 60 * 1000;
 const ahpd = vi.hoisted(() => ({
   version: '0.14.0',
   state: 'connecting',
-  refusal: null as Error | null,
+  /** What the update request rejects with, or `null` when ahpd answers it and restarts. */
+  error: null as Error | null,
   connect: async () => {},
 }));
 
@@ -45,7 +47,7 @@ vi.mock('@microsoft/agent-host-protocol/hosts', () => ({
       rawClient: () => this,
       request: async (_method: string, params: { check?: boolean }) => {
         if (params.check === true) return { may: true };
-        if (ahpd.refusal !== null) throw ahpd.refusal;
+        if (ahpd.error !== null) throw ahpd.error;
         ahpd.state = 'disconnected';
         return { restarting: true };
       },
@@ -80,7 +82,7 @@ describe('updateHost through ahpd', () => {
     vi.stubGlobal('navigator', { languages: ['en-US'] });
     vi.stubGlobal('document', { documentElement: {} });
     ahpd.version = '0.14.0';
-    ahpd.refusal = null;
+    ahpd.error = null;
     statuses = createHostStatuses(() => {});
     await statuses.sync([local]);
   });
@@ -102,7 +104,7 @@ describe('updateHost through ahpd', () => {
     update();
     await vi.advanceTimersByTimeAsync(10 * MINUTE + 1000);
     expect(end).toBeInstanceOf(Error);
-    expect((end as Error).message).toBe('ahpd took the update to 0.18.0, but has not come back on it yet.');
+    expect((end as Error).message).toBe('ahpd was asked to update to 0.18.0, but is not connected on it yet.');
   });
 
   it('names the host and version it waits for, so a late return can clear the message', async () => {
@@ -117,11 +119,34 @@ describe('updateHost through ahpd', () => {
     expect(statuses.isBack(late.hostId, late.version)).toBe(true);
   });
 
-  it('still says the update failed, and why, when ahpd refuses it', async () => {
-    ahpd.refusal = new Error('a turn is running');
+  it.each([
+    ['no answer came in time', new RpcTimeoutError('x-ahpd/update', 30000)],
+    ['the connection dropped before the answer', new TransportError('closed', 'transport closed')],
+  ])('waits for ahpd when %s, since that is no refusal', async (_why, error) => {
+    ahpd.error = error;
+    update();
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(end).toBe('pending');
+    await comesBack('0.18.0');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(end).toBe('done');
+  });
+
+  it('is late, not failed, when no answer came in time and ahpd never comes back', async () => {
+    ahpd.error = new RpcTimeoutError('x-ahpd/update', 30000);
+    update();
+    await vi.advanceTimersByTimeAsync(10 * MINUTE + 1000);
+    expect(end).toBeInstanceOf(UpdateLate);
+  });
+
+  it.each([
+    ['ahpd refuses it', new RpcError(-32000, 'a turn is running')],
+    ['the desk closed the connection', new ClientClosedError()],
+  ])('still says the update failed, and why, when %s', async (_why, error) => {
+    ahpd.error = error;
     update();
     await vi.advanceTimersByTimeAsync(0);
     expect(end).not.toBeInstanceOf(UpdateLate);
-    expect((end as Error).message).toBe(t('hosts.updateFailed', { why: 'a turn is running' }));
+    expect((end as Error).message).toBe(t('hosts.updateFailed', { why: error.message }));
   });
 });

@@ -3,7 +3,7 @@
  * `MultiHostClient` that reconnects on its own.
  */
 
-import { AhpClient, RpcError, type AhpTransport } from '@microsoft/agent-host-protocol/client';
+import { AhpClient, RpcError, RpcTimeoutError, TransportError, type AhpTransport } from '@microsoft/agent-host-protocol/client';
 import { MultiHostClient } from '@microsoft/agent-host-protocol/hosts';
 import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import { invoke } from '@tauri-apps/api/core';
@@ -58,7 +58,7 @@ export function wayFor(host: ShellHost, version: string | null, may: boolean | n
  */
 const UPDATE_RETURN_MS = 10 * 60 * 1000;
 
-/** ahpd took an update and is not back on its version in time. It may still come: `HostStatuses.isBack` tells. */
+/** ahpd was asked to update and is not back on that version in time. It may still come: `HostStatuses.isBack` tells. */
 export class UpdateLate extends Error {
   constructor(
     readonly hostId: string,
@@ -320,9 +320,12 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
       try {
         await requestUpdate(handle as unknown as Requester, { version, force });
       } catch (err) {
-        throw new Error(t('hosts.updateFailed', { why: explain(err) }));
+        // On Linux ahpd answers once npm is done, which can outlast the client's request timeout, and its restart
+        // can drop the connection before the answer: neither is a refusal, so the wait below decides.
+        if (!(err instanceof RpcTimeoutError || err instanceof TransportError))
+          throw new Error(t('hosts.updateFailed', { why: explain(err) }));
       }
-      // ahpd answered before its restart; the connection drops and comes back on its own, on the new version.
+      // ahpd restarts; the connection drops and comes back on its own, on the new version.
       checks.delete(host.id);
       await backOn(host.id, version);
     },

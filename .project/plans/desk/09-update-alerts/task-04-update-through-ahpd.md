@@ -64,7 +64,10 @@ Update shows only when ahpd says, with `check`, that this token may update it; a
 - `status.ts`: `updateWay(host, version)` takes the row's version; it keeps each host's answer per connection (keyed on `rawClient()`) and per version, so a redraw asks nothing, and forgets it on removal.
   Step 4's `updateThroughAhpd` is `updateHost`'s branch for a way of `ahpd`: it sends `{ version, force }`, shows an RPC error before the drop as `hosts.updateFailed` (already there from task 05), and then waits up to 10 minutes for the host to come back connected on that version (`backOn`), so the row's "Updating ahpd…" lasts through the install and the restart.
   The wait was 3 minutes until 2026-12-31, when a slow Windows test VM took 3 min 3 s and the list said the update had failed.
-  When the wait runs out, the list shows `hosts.updateLate`, which says ahpd has not come back yet, and drops it once the host connects on that version.
+  When the wait runs out, the list shows `hosts.updateLate`, which says ahpd was asked to update and is not connected on that version yet, and drops it once the host connects on it.
+  On Linux ahpd answers only after npm is done, so the client's 30 second request timeout can come first, as on a Linux test machine on 2026-12-31.
+  A timeout (`RpcTimeoutError`) or a connection dropped before the answer (`TransportError`) is not a refusal: `updateHost` goes on to the same wait.
+  An error ahpd answers after that timeout is not seen, and ends as `hosts.updateLate`.
 - `HostList.tsx`: while an update runs, the row keeps "Updating ahpd…" and shows no Retry through the drop, for this way and task 05's.
 - Plan 03 task 07 uses the same way for the local ahpd, only when the desk installed it.
 - Verified: `pnpm typecheck`, `pnpm test` (53, with `ahpd-update.test.ts`), `cargo test` (137), `cargo clippy --all-targets -- -D warnings` through `pnpm lint`.
