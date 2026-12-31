@@ -192,13 +192,13 @@ export function LocalForm({
         <FoundAhpdField
           label={t('local.ahpd')}
           line={
-            <>
+            <div className="found">
               {search.kind === 'looking' && <p>{t('local.looking')}</p>}
               {search.kind === 'failed' && <p className="result bad">{search.error}</p>}
               {found !== null && found.supported && <p title={found.path}>{foundLine(found)}</p>}
               {install && <p>{t('local.none')}</p>}
               {install && port !== AHPD_PORT && <p>{t('local.portMoved', { port: String(port) })}</p>}
-            </>
+            </div>
           }
           tooOld={found !== null && !found.supported ? found.version : null}
           update="npm i -g @ahpd/server"

@@ -1,7 +1,7 @@
 ---
 title: The desk finds a local ahpd that its PATH misses, and starts its own on a free port
 domain: desk
-status: active
+status: built
 priority: high
 created: 2026-10-31
 revalidated: 2026-10-31
@@ -77,6 +77,7 @@ Add host, This computer -> findLocalAhpd -> find_local_ahpd -> find: set, instal
 | The order is the set path, the desk's install, `PATH`, the record, npm's prefix. | (defaulted: what already works keeps its place; the record before the prefix, since a running ahpd is the one in use) | 01 |
 | npm's prefix is read from `~/.npmrc` only, not from `NPM_CONFIG_PREFIX`. | (defaulted: a desktop session lacks the shell's environment, so the variable would rarely be there) | 01 |
 | An ahpd found through the record runs with its Node's folder first on `PATH`, as the SSH probe's does (task 13 step 4). | (defaulted: ahpd's own `npm` and `node` then come from that Node) | 01 |
+| An ahpd at a set path, on `PATH` or in npm's prefix runs with the bundled Node's folder last on `PATH` when `PATH` has no `node`. | (defaulted: without it the ahpd is found but cannot run, and Save and start stays off; the person's own Node still comes first) | 04 |
 | `start_host` passes `--port` only when the host's address is not on 9187. | (defaulted: an ahpd the desk did not install keeps its own config's port) | 03 |
 | The free port is checked by binding `127.0.0.1:<port>` and letting go. | (defaulted: no `/proc` on macOS, and binding is what ahpd will do) | 03 |
 | The origins are `running` and `npm`, with the words "running" and "in npm's global folder". | (defaulted) | 02 |
@@ -96,25 +97,25 @@ Add host, This computer -> findLocalAhpd -> find_local_ahpd -> find: set, instal
 | [01 - find a local ahpd through its record and npm's prefix](task-01-find-through-the-record-and-npms-prefix.md) | done | - |
 | [02 - Add host names the new origins](task-02-add-host-names-the-new-origins.md) | done | 01 |
 | [03 - a local install starts on the first free port](task-03-a-local-install-starts-on-a-free-port.md) | done | - |
-| [04 - by hand on the Debian test box](task-04-by-hand-on-debian.md) | todo | 01, 02, 03 |
+| [04 - by hand on the Debian test box](task-04-by-hand-on-debian.md) | done | 01, 02, 03 |
 
 ## Risks and tradeoffs
 
 - `ps -o args=` joins arguments with spaces - a path with a space is not read; the record try then finds nothing and npm's prefix is tried.
-- A `#!/usr/bin/env node` script found through npm's prefix needs a `node` on the desk's `PATH` - when there is none, `--version` fails and Add host shows that error, not "Not on this computer".
+- A `#!/usr/bin/env node` script needs a `node` on the desk's `PATH` - when there is none, the bundled Node runs it; a build with no bundled Node shows the `--version` error.
 - The record names a pid that may have been reused - the command line must show `ahpd` or `@ahpd/server`, else the record is ignored.
 
 ## Resume state
 
-- **Done so far:** the plan and its decisions, 2026-10-31; tasks 01, 02 and 03 built on the branch `desk/16-local-ahpd-off-path-main`, 2026-12-05, and `specs/local-ahpd.md` corrected.
-- **Next action:** [task-04-by-hand-on-debian.md](task-04-by-hand-on-debian.md), with a debug deb of that branch.
+- **Done so far:** the plan and its decisions, 2026-10-31; tasks 01, 02 and 03 built, 2026-12-05; task 04 by hand on Debian, with two faults fixed, 2026-12-31; `specs/local-ahpd.md` corrected.
+- **Next action:** none.
 - **Open questions:** none.
 - **Watch out for:** the desk's own ahpd also writes `daemon.json`, but `Origin::Installed` is tried first, so the record never names it as found; `stop_host` still leaves on an ahpd the desk did not start.
 
 ## Final verification checklist
 
-- [ ] `pnpm typecheck`, `pnpm test` and `cargo clippy --all-targets -- -D warnings` pass.
-- [ ] By hand on Debian: a running global ahpd is found as running; a stopped one through npm's prefix; with 9187 taken and no ahpd, the install starts on 9188 and starts there again after a desk restart.
-- [ ] By hand on Debian: plan 13's check, a local ahpd 0.13.0 the desk did not install shows Update.
+- [x] `pnpm typecheck`, `pnpm test` and `cargo clippy --all-targets -- -D warnings` pass.
+- [x] By hand on Debian: a running global ahpd is found as running; a stopped one through npm's prefix; with 9187 taken and no ahpd, the install starts on 9188 and starts there again after a desk restart.
+- [x] By hand on Debian: plan 13's check, a local ahpd 0.13.0 the desk did not install shows Update.
 - [x] `specs/local-ahpd.md` corrected: where an ahpd is found, and the port of an install.
-- [ ] `plans/index.md` updated.
+- [x] `plans/index.md` updated.

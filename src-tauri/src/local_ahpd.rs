@@ -500,13 +500,17 @@ fn npm_prefix_ahpd(home: &Path) -> Option<PathBuf> {
 /// else, given `off_path`, the one its record names as running, else the one
 /// in npm's prefix; `None` when there is none.
 /// A set path that is not there is an error, never a reason to use another.
+/// One that names no Node of its own runs on `node`, the bundled one, when
+/// `path_var` has none.
 pub fn find(
     set: Option<&Path>,
     installed: Option<Launcher>,
     path_var: Option<OsString>,
     off_path: Option<OffPath>,
+    node: Option<&BundledNode>,
     version: impl Fn(&Launcher) -> Result<String, String>,
 ) -> Result<Option<Found>, String> {
+    let search_path = path_var.clone();
     let (launcher, origin) = if let Some(set) = set {
         if !set.is_file() {
             return Err(format!("ahpd is not at {}", set.display()));
@@ -526,6 +530,11 @@ pub fn find(
     } else {
         return Ok(None);
     };
+    // The desk's install and the running one already name their Node.
+    let launcher = match node {
+        Some(node) if launcher.env.is_empty() => with_a_node(launcher, search_path, node),
+        _ => launcher,
+    };
     let version = version(&launcher)?;
     Ok(Some(Found {
         launcher,
@@ -539,6 +548,28 @@ fn plain(program: &Path) -> Launcher {
         program: program.to_path_buf(),
         before: Vec::new(),
         env: Vec::new(),
+    }
+}
+
+/// `launcher`, with the bundled Node's folder last on `PATH` when `PATH` has no
+/// `node`: npm's `ahpd` is a script that asks `PATH` for one, and a desktop
+/// session's `PATH` may miss the person's own.
+fn with_a_node(launcher: Launcher, path_var: Option<OsString>, node: &BundledNode) -> Launcher {
+    let name = if cfg!(windows) { "node.exe" } else { "node" };
+    let mut folders: Vec<PathBuf> = path_var
+        .iter()
+        .flat_map(|path| std::env::split_paths(path))
+        .collect();
+    if folders.iter().any(|folder| folder.join(name).is_file()) {
+        return launcher;
+    }
+    folders.extend(node.node.parent().map(Path::to_path_buf));
+    let Ok(path) = std::env::join_paths(folders) else {
+        return launcher;
+    };
+    Launcher {
+        env: vec![("PATH".into(), path)],
+        ..launcher
     }
 }
 
@@ -757,10 +788,18 @@ pub async fn find_local_ahpd(
     ahpd_path: Option<PathBuf>,
 ) -> Result<Option<FoundView>, String> {
     let installed = local.installed();
+    let node = local.node.clone();
     let path_var = std::env::var_os("PATH");
     tauri::async_runtime::spawn_blocking(move || {
         let off_path = OffPath::of_this_computer();
-        let Some(found) = find(ahpd_path.as_deref(), installed, path_var, off_path, version)?
+        let Some(found) = find(
+            ahpd_path.as_deref(),
+            installed,
+            path_var,
+            off_path,
+            node.as_ref(),
+            version,
+        )?
         else {
             return Ok(None);
         };
@@ -845,6 +884,7 @@ fn launcher_for(local: &LocalAhpd, ahpd_path: Option<&str>) -> Result<Launcher, 
         local.installed(),
         std::env::var_os("PATH"),
         OffPath::of_this_computer(),
+        local.node.as_ref(),
         version,
     )?
     .ok_or("there is no ahpd on this computer")?;
@@ -1058,7 +1098,7 @@ pub async fn install_local_ahpd(
         let installed = local
             .installed()
             .ok_or("npm finished, but @ahpd/server is not in the prefix")?;
-        find(None, Some(installed), None, None, version)
+        find(None, Some(installed), None, None, None, version)
             .map(|found| found.as_ref().map(FoundView::from))
     })
     .await
@@ -1123,6 +1163,7 @@ mod tests {
             Some(installed(&scratch.0)),
             path_var,
             None,
+            None,
             says("0.11.0"),
         )
         .unwrap()
@@ -1141,6 +1182,7 @@ mod tests {
             None,
             path_var,
             None,
+            None,
             says("0.11.0"),
         )
         .unwrap_err();
@@ -1156,6 +1198,7 @@ mod tests {
             None,
             Some(installed(&scratch.0)),
             path_var,
+            None,
             None,
             says("0.11.0"),
         )
@@ -1177,11 +1220,58 @@ mod tests {
             scratch.0.join("second"),
         ])
         .ok();
-        let found = find(None, None, path_var, None, says("0.11.0"))
+        let found = find(None, None, path_var, None, None, says("0.11.0"))
             .unwrap()
             .unwrap();
         assert_eq!(found.origin, Origin::Path);
         assert_eq!(found.launcher.program, first);
+    }
+
+    /// npm's `ahpd` is a `#!/usr/bin/env node` script, so with no `node` on
+    /// `PATH` it runs on the bundled one, wherever it was found.
+    #[test]
+    fn local_ahpd_runs_on_the_bundled_node_when_path_has_none() {
+        let scratch = Scratch::new();
+        let ahpd = scratch.file(&format!("bin/{SHIM}"), "");
+        let node_name = if cfg!(windows) { "node.exe" } else { "node" };
+        let bundled = BundledNode {
+            node: scratch.file(&format!("desk/{node_name}"), ""),
+            npm_cli: scratch.0.join("desk/npm-cli.js"),
+        };
+        let bin = scratch.0.join("bin");
+        let with_bundled = std::env::join_paths([bin.clone(), scratch.0.join("desk")]).unwrap();
+        let path_var = Some(bin.clone().into_os_string());
+        let env_of = |set: Option<&Path>, path_var: Option<OsString>| {
+            find(set, None, path_var, None, Some(&bundled), says("0.13.0"))
+                .unwrap()
+                .unwrap()
+                .launcher
+                .env
+        };
+        let expected = vec![(OsString::from("PATH"), with_bundled)];
+        assert_eq!(env_of(None, path_var.clone()), expected, "on PATH");
+        assert_eq!(env_of(Some(&ahpd), path_var.clone()), expected, "set");
+
+        scratch.file("home/.npmrc", "prefix=~/npm\n");
+        scratch.file("home/npm/bin/ahpd", "");
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, |_| None),
+            Some(&bundled),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(found.origin, Origin::Npm);
+        assert_eq!(
+            found.launcher.env,
+            vec![("PATH".into(), scratch.0.join("desk").into_os_string())]
+        );
+
+        scratch.file(&format!("bin/{node_name}"), "");
+        assert_eq!(env_of(None, path_var), vec![], "its own node is kept");
     }
 
     #[test]
@@ -1189,10 +1279,13 @@ mod tests {
         let scratch = Scratch::new();
         let path_var = Some(scratch.0.clone().into_os_string());
         assert_eq!(
-            find(None, None, path_var, None, says("0.11.0")).unwrap(),
+            find(None, None, path_var, None, None, says("0.11.0")).unwrap(),
             None
         );
-        assert_eq!(find(None, None, None, None, says("0.11.0")).unwrap(), None);
+        assert_eq!(
+            find(None, None, None, None, None, says("0.11.0")).unwrap(),
+            None
+        );
     }
 
     /// An `OffPath` on `scratch`: the config folder `config/`, the home folder
@@ -1218,6 +1311,7 @@ mod tests {
             None,
             None,
             off_path(&scratch, runs_ahpd),
+            None,
             says("0.13.0"),
         )
         .unwrap()
@@ -1234,9 +1328,16 @@ mod tests {
         assert_eq!(FoundView::from(&found).path, PathBuf::from("/p/bin/ahpd"));
 
         let server = |_| Some("/n/node /g/lib/node_modules/@ahpd/server/dist/main.js".into());
-        let found = find(None, None, None, off_path(&scratch, server), says("0.13.0"))
-            .unwrap()
-            .unwrap();
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, server),
+            None,
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(found.origin, Origin::Running);
     }
 
@@ -1246,7 +1347,15 @@ mod tests {
         scratch.file("config/daemon.json", r#"{"pid": 4242}"#);
         let python = |_| Some("/usr/bin/python3 x.py".into());
         assert_eq!(
-            find(None, None, None, off_path(&scratch, python), says("0.13.0")).unwrap(),
+            find(
+                None,
+                None,
+                None,
+                off_path(&scratch, python),
+                None,
+                says("0.13.0")
+            )
+            .unwrap(),
             None
         );
         assert_eq!(
@@ -1255,6 +1364,7 @@ mod tests {
                 None,
                 None,
                 off_path(&scratch, |_| None),
+                None,
                 says("0.13.0")
             )
             .unwrap(),
@@ -1268,6 +1378,7 @@ mod tests {
                 None,
                 None,
                 off_path(&scratch, runs_ahpd),
+                None,
                 says("0.13.0")
             )
             .unwrap(),
@@ -1285,6 +1396,7 @@ mod tests {
                 None,
                 None,
                 off_path(&scratch, |_| None),
+                None,
                 says("0.13.0")
             )
             .unwrap(),
@@ -1297,6 +1409,7 @@ mod tests {
             None,
             None,
             off_path(&scratch, |_| None),
+            None,
             says("0.13.0"),
         )
         .unwrap()
@@ -1310,6 +1423,7 @@ mod tests {
             None,
             None,
             off_path(&scratch, |_| None),
+            None,
             says("0.13.0"),
         )
         .unwrap()
@@ -1331,6 +1445,7 @@ mod tests {
             None,
             path_var(),
             off_path(&scratch, runs_ahpd),
+            None,
             says("0.13.0"),
         )
         .unwrap()
@@ -1345,6 +1460,7 @@ mod tests {
             None,
             None,
             off_path(&scratch, runs_ahpd),
+            None,
             says("0.13.0"),
         )
         .unwrap()
@@ -1357,18 +1473,20 @@ mod tests {
         let scratch = Scratch::new();
         scratch.file(&format!("bin/{SHIM}"), "");
         let path_var = || Some(scratch.0.join("bin").into_os_string());
-        let old = find(None, None, path_var(), None, says("0.7.0"))
+        let old = find(None, None, path_var(), None, None, says("0.7.0"))
             .unwrap()
             .unwrap();
         assert!(!old.supported());
-        assert!(find(None, None, path_var(), None, says("0.8.0"))
+        assert!(find(None, None, path_var(), None, None, says("0.8.0"))
             .unwrap()
             .unwrap()
             .supported());
-        assert!(find(None, None, path_var(), None, says("0.12.0-rc.1"))
-            .unwrap()
-            .unwrap()
-            .supported());
+        assert!(
+            find(None, None, path_var(), None, None, says("0.12.0-rc.1"))
+                .unwrap()
+                .unwrap()
+                .supported()
+        );
     }
 
     #[test]
@@ -1376,7 +1494,7 @@ mod tests {
         let scratch = Scratch::new();
         scratch.file(&format!("bin/{SHIM}"), "");
         let path_var = Some(scratch.0.join("bin").into_os_string());
-        assert!(find(None, None, path_var, None, |_| Err("no".into())).is_err());
+        assert!(find(None, None, path_var, None, None, |_| Err("no".into())).is_err());
     }
 
     #[test]
@@ -1529,7 +1647,7 @@ mod tests {
         local
             .install(&["@ahpd/agent-claude".into()], |text| println!("| {text}"))
             .unwrap();
-        let found = find(None, local.installed(), None, None, version)
+        let found = find(None, local.installed(), None, None, None, version)
             .unwrap()
             .unwrap();
         assert_eq!(found.origin, Origin::Installed);
@@ -1758,7 +1876,7 @@ mod tests {
     #[test]
     #[ignore = "needs an ahpd on PATH"]
     fn local_ahpd_the_real_path() {
-        let found = find(None, None, std::env::var_os("PATH"), None, version).unwrap();
+        let found = find(None, None, std::env::var_os("PATH"), None, None, version).unwrap();
         println!(
             "{found:?} supported={:?}",
             found.as_ref().map(Found::supported)

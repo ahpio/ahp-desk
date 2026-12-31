@@ -27,8 +27,8 @@ What exists today, and the first release that plans 01 to 10 build: [00-desk.md]
 | [10 - Install ahpd on a Linux server over SSH](desk/10-ssh-install/plan.md) | active | task 13 (a running ahpd found, a free port) by hand; then the pending check |
 | [11 - VS Code as a host](desk/11-vscode-hosts/plan.md) | draft | write the task files |
 | [12 - A window with every host](desk/12-a-window-with-every-host/plan.md) | built | - |
-| [13 - The About screen, the tray's Hosts, and the update of a local ahpd the desk did not install](desk/13-about-and-update-gaps/plan.md) | active | the 0.13.0 Update check once a newer ahpd is on npm |
+| [13 - The About screen, the tray's Hosts, and the update of a local ahpd the desk did not install](desk/13-about-and-update-gaps/plan.md) | active | write `implemented.md` |
 | [14 - About and the desk's update check in windows of their own](desk/14-about-and-updates-windows/plan.md) | built | Restart check by hand with the release after 0.2.3 |
 | [15 - The Linux desk's bundled npm works when ahpd runs it](desk/15-linux-bundled-npm/plan.md) | built | - |
-| [16 - The desk finds a local ahpd that its PATH misses, and starts its own on a free port](desk/16-local-ahpd-off-path/plan.md) | active | task 04, by hand on Debian |
+| [16 - The desk finds a local ahpd that its PATH misses, and starts its own on a free port](desk/16-local-ahpd-off-path/plan.md) | built | - |
 | [17 - The desk is com.ahpio.desk, and a desk updated from 0.2.3 keeps its hosts and its ahpd](desk/17-ahpio-desk-id/plan.md) | active | task 02, an update from 0.2.3 by hand, before the 0.3.0 tag |
