@@ -4,12 +4,14 @@ import {
   findLocalAhpd,
   addLocalBackends,
   installLocalAhpd,
+  localFreePort,
   localHomeFolder,
   saveHost,
   serveLocalFolder,
   startLocalAhpd,
   type FoundAhpd,
   type InstallEvent,
+  AHPD_PORT,
   ON_DESK_DEFAULTS,
   type OnDesk,
 } from './ipc.js';
@@ -20,8 +22,11 @@ import { InstallSteps } from './InstallSteps.js';
 import type { Saved } from './HostForm.js';
 import { hostId } from './url.js';
 
-/** Where the ahpd search stands: looking, done, or failed. */
-type Search = { kind: 'looking' } | { kind: 'done'; found: FoundAhpd | null } | { kind: 'failed'; error: string };
+/** Where the ahpd search stands: looking, done with the port an install would take, or failed. */
+type Search =
+  | { kind: 'looking' }
+  | { kind: 'done'; found: FoundAhpd | null; port: number }
+  | { kind: 'failed'; error: string };
 
 /** What the form is doing: asking, or one of the steps of a save. */
 type Phase = 'form' | 'installing' | 'adding' | 'starting';
@@ -39,7 +44,13 @@ export function ErrorText({ text }: { text: string }) {
 
 /** The line naming the ahpd found. */
 function foundLine(found: FoundAhpd): string {
-  const words = { path: 'local.foundPath', set: 'local.foundSet', installed: 'local.foundInstalled' } as const;
+  const words = {
+    path: 'local.foundPath',
+    set: 'local.foundSet',
+    installed: 'local.foundInstalled',
+    running: 'local.foundRunning',
+    npm: 'local.foundNpm',
+  } as const;
   return t(words[found.origin], { version: found.version });
 }
 
@@ -86,8 +97,9 @@ export function LocalForm({
 
   const look = useCallback((path: string | null) => {
     setSearch({ kind: 'looking' });
-    findLocalAhpd(path).then(
-      (found) => setSearch({ kind: 'done', found }),
+    // The free port is asked beside the find: an install, the first try's or a retry's, saves the host on it.
+    Promise.all([findLocalAhpd(path), localFreePort()]).then(
+      ([found, port]) => setSearch({ kind: 'done', found, port }),
       (err: unknown) => setSearch({ kind: 'failed', error: String(err) }),
     );
   }, []);
@@ -111,6 +123,8 @@ export function LocalForm({
 
   const found = search.kind === 'done' ? search.found : null;
   const install = retryInstall || (search.kind === 'done' && found === null);
+  // A found ahpd's address is read when it starts; an install listens on the free port (decision `a-local-install-starts-on-the-first-free-port`).
+  const port = install && search.kind === 'done' ? search.port : AHPD_PORT;
   const usable = found?.supported === true || install;
   // What the found ahpd has ready, ticked and fixed; the desk's own install starts with none.
   const has = new Set(install ? [] : (found?.plugins ?? []));
@@ -147,9 +161,9 @@ export function LocalForm({
       setPhase('starting');
       // ahpd writes the folder into its own config before its first start (decision `the-folder-is-written-by-an-ahpd-command`).
       if (folder !== null) await serveLocalFolder(ahpdPath, folder);
-      // The address is ahpd's, read when it starts; until then the default port stands in.
+      // A found ahpd's address is read when it starts, and until then the default port stands in; an install starts on `port`.
       await saveHost(
-        { id, name: name.trim(), kind: 'local', url: 'ws://127.0.0.1:9187', ahpdPath: ahpdPath ?? undefined, onDesk },
+        { id, name: name.trim(), kind: 'local', url: `ws://127.0.0.1:${port}`, ahpdPath: ahpdPath ?? undefined, onDesk },
         null,
         null,
       );
@@ -183,6 +197,7 @@ export function LocalForm({
               {search.kind === 'failed' && <p className="result bad">{search.error}</p>}
               {found !== null && found.supported && <p title={found.path}>{foundLine(found)}</p>}
               {install && <p>{t('local.none')}</p>}
+              {install && port !== AHPD_PORT && <p>{t('local.portMoved', { port: String(port) })}</p>}
             </>
           }
           tooOld={found !== null && !found.supported ? found.version : null}

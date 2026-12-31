@@ -1,7 +1,7 @@
 ---
 title: The desk finds a local ahpd that its PATH misses, and starts its own on a free port
 domain: desk
-status: planned
+status: active
 priority: high
 created: 2026-10-31
 revalidated: 2026-10-31
@@ -93,9 +93,9 @@ Add host, This computer -> findLocalAhpd -> find_local_ahpd -> find: set, instal
 
 | Task | Status | Depends on |
 | --- | --- | --- |
-| [01 - find a local ahpd through its record and npm's prefix](task-01-find-through-the-record-and-npms-prefix.md) | todo | - |
-| [02 - Add host names the new origins](task-02-add-host-names-the-new-origins.md) | todo | 01 |
-| [03 - a local install starts on the first free port](task-03-a-local-install-starts-on-a-free-port.md) | todo | - |
+| [01 - find a local ahpd through its record and npm's prefix](task-01-find-through-the-record-and-npms-prefix.md) | done | - |
+| [02 - Add host names the new origins](task-02-add-host-names-the-new-origins.md) | done | 01 |
+| [03 - a local install starts on the first free port](task-03-a-local-install-starts-on-a-free-port.md) | done | - |
 | [04 - by hand on the Debian test box](task-04-by-hand-on-debian.md) | todo | 01, 02, 03 |
 
 ## Risks and tradeoffs
@@ -106,8 +106,8 @@ Add host, This computer -> findLocalAhpd -> find_local_ahpd -> find: set, instal
 
 ## Resume state
 
-- **Done so far:** the plan and its decisions, 2026-10-31.
-- **Next action:** [task-01-find-through-the-record-and-npms-prefix.md](task-01-find-through-the-record-and-npms-prefix.md); task 03 can go beside it.
+- **Done so far:** the plan and its decisions, 2026-10-31; tasks 01, 02 and 03 built on the branch `desk/16-local-ahpd-off-path-main`, 2026-12-05, and `specs/local-ahpd.md` corrected.
+- **Next action:** [task-04-by-hand-on-debian.md](task-04-by-hand-on-debian.md), with a debug deb of that branch.
 - **Open questions:** none.
 - **Watch out for:** the desk's own ahpd also writes `daemon.json`, but `Origin::Installed` is tried first, so the record never names it as found; `stop_host` still leaves on an ahpd the desk did not start.
 
@@ -116,5 +116,5 @@ Add host, This computer -> findLocalAhpd -> find_local_ahpd -> find: set, instal
 - [ ] `pnpm typecheck`, `pnpm test` and `cargo clippy --all-targets -- -D warnings` pass.
 - [ ] By hand on Debian: a running global ahpd is found as running; a stopped one through npm's prefix; with 9187 taken and no ahpd, the install starts on 9188 and starts there again after a desk restart.
 - [ ] By hand on Debian: plan 13's check, a local ahpd 0.13.0 the desk did not install shows Update.
-- [ ] `specs/local-ahpd.md` corrected: where an ahpd is found, and the port of an install.
+- [x] `specs/local-ahpd.md` corrected: where an ahpd is found, and the port of an install.
 - [ ] `plans/index.md` updated.

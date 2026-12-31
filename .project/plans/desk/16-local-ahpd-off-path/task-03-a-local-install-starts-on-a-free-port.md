@@ -1,6 +1,6 @@
 ---
 title: A local install starts ahpd on the first free port
-status: todo
+status: done
 depends: []
 layer: "src-tauri, packages/shell"
 refs:
@@ -40,3 +40,4 @@ With no ahpd found, Add host saves the host on the first port from 9187 up that 
 
 ## Resume
 
+2026-12-05: built. `local_free_port` is declared in `build.rs` and granted in `capabilities/shell.json`. `LocalForm` asks the free port beside every find, not only when none is found, so a retried install also saves the host on it.

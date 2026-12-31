@@ -489,9 +489,10 @@ impl HostStore {
             .collect()
     }
 
-    /// A `local` host as the desk drives it: its set ahpd path, and whether
-    /// the desk started the ahpd that is on.
-    pub fn local(&self, id: &str) -> Result<(Option<String>, bool), String> {
+    /// A `local` host as the desk drives it: its set ahpd path, whether the
+    /// desk started the ahpd that is on, and the port of its address, ahpd's
+    /// default when the address names none.
+    pub fn local(&self, id: &str) -> Result<(Option<String>, bool, u16), String> {
         let hosts = self.lock();
         let host = hosts
             .iter()
@@ -500,7 +501,11 @@ impl HostStore {
         if host.kind != HostKind::Local {
             return Err(format!("{id} is not this computer"));
         }
-        Ok((host.ahpd_path.clone(), host.started_by_desk))
+        let port = tauri::Url::parse(&host.url)
+            .ok()
+            .and_then(|url| url.port())
+            .unwrap_or(crate::ssh_install::AHPD_PORT);
+        Ok((host.ahpd_path.clone(), host.started_by_desk, port))
     }
 
     /// Saves what the local ahpd says of itself: its address,
@@ -762,7 +767,8 @@ mod tests {
         store.save(local.clone(), None).unwrap();
         assert_eq!(
             store.local("pc").unwrap(),
-            (Some("C:/tools/ahpd.cmd".into()), false)
+            (Some("C:/tools/ahpd.cmd".into()), false, 9187),
+            "a host saved on the default port"
         );
 
         let list = store
@@ -771,6 +777,7 @@ mod tests {
         assert_eq!(list[1].url, "ws://127.0.0.1:9200");
         assert_eq!(store.token("pc").unwrap().as_deref(), Some("t"));
         assert!(store.local("pc").unwrap().1);
+        assert_eq!(store.local("pc").unwrap().2, 9200);
         assert!(scratch.text().contains("\"startedByDesk\": true"));
 
         // A save from the form keeps what the desk knows.

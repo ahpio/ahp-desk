@@ -138,6 +138,7 @@ pub fn run() {
             hosts::remove_host,
             hosts::host_token,
             local_ahpd::find_local_ahpd,
+            local_ahpd::local_free_port,
             local_ahpd::install_local_ahpd,
             local_ahpd::add_local_backends,
             local_ahpd::serve_local_folder,

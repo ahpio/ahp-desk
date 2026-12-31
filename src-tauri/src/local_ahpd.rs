@@ -1,6 +1,8 @@
 //! The ahpd on this computer: the one set on the host, else the one the desk
 //! installed, else one on `PATH` (decision
-//! `a-local-ahpd-is-found-or-installed-with-the-bundled-node`).
+//! `a-local-ahpd-is-found-or-installed-with-the-bundled-node`), else, on Linux
+//! and macOS, the one its record names as running or the one in npm's prefix
+//! (decision `a-local-ahpd-off-path-is-found-through-its-record-or-npms-prefix`).
 
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -64,6 +66,10 @@ pub enum Origin {
     Installed,
     /// The first `ahpd` on `PATH`.
     Path,
+    /// The ahpd that ahpd's record names as running, which `PATH` missed.
+    Running,
+    /// `<npm prefix>/bin/ahpd`, from `~/.npmrc`, which `PATH` missed.
+    Npm,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,15 +112,16 @@ impl BundledNode {
     /// `PATH` with this Node's folder first, so the `node` that npm and ahpd
     /// start is this one.
     fn path_var(&self) -> OsString {
-        let folder = self
-            .node
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
-        let rest = std::env::var_os("PATH").unwrap_or_default();
-        std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest)))
-            .unwrap_or(rest)
+        path_with_folder_of(&self.node)
     }
+}
+
+/// The desk's `PATH` with `program`'s folder first.
+fn path_with_folder_of(program: &Path) -> OsString {
+    let folder = program.parent().map(Path::to_path_buf).unwrap_or_default();
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(folder).chain(std::env::split_paths(&rest)))
+        .unwrap_or(rest)
 }
 
 /// Where the desk installs ahpd, and the Node that runs it.
@@ -411,12 +418,93 @@ pub fn on_path(path_var: Option<OsString>) -> Option<PathBuf> {
         .find(|candidate| candidate.is_file())
 }
 
-/// The ahpd the desk uses: the set path, else its own install, else `PATH`; `None` when there is none.
+/// Where to look for an ahpd that `PATH` misses: ahpd's config folder, which
+/// holds its record, the home folder, which holds `.npmrc`, and how to read a
+/// process's command line (decision
+/// `a-local-ahpd-off-path-is-found-through-its-record-or-npms-prefix`).
+pub struct OffPath {
+    pub config: PathBuf,
+    pub home: PathBuf,
+    pub args_of: fn(u32) -> Option<String>,
+}
+
+impl OffPath {
+    /// The desk's own, on Linux and macOS; none on Windows, which keeps the
+    /// set path, the desk's install and `PATH`.
+    fn of_this_computer() -> Option<Self> {
+        if !cfg!(unix) {
+            return None;
+        }
+        Some(OffPath {
+            config: this_config_dir().ok()?,
+            home: home_folder().ok()?,
+            args_of: args_of_pid,
+        })
+    }
+}
+
+/// The ahpd that `config`'s `daemon.json` names as running, run by the Node
+/// that runs it, as the SSH probe takes it. A pid whose command line is not
+/// a Node running ahpd, as a reused pid's is, gives none.
+fn running_ahpd(config: &Path, args_of: impl Fn(u32) -> Option<String>) -> Option<Launcher> {
+    let text = std::fs::read_to_string(config.join("daemon.json")).ok()?;
+    let record: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let pid = u32::try_from(record["pid"].as_u64()?).ok()?;
+    let args = args_of(pid)?;
+    let mut words = args.split_whitespace();
+    let (node, script) = (PathBuf::from(words.next()?), words.next()?);
+    let is_ahpd =
+        Path::new(script).file_name() == Some("ahpd".as_ref()) || script.contains("/@ahpd/server/");
+    if !is_ahpd {
+        return None;
+    }
+    Some(Launcher {
+        before: vec![script.into()],
+        env: vec![("PATH".into(), path_with_folder_of(&node))],
+        program: node,
+    })
+}
+
+/// A process's command line, as `ps` gives it; none when `ps` fails or the
+/// process is gone.
+fn args_of_pid(pid: u32) -> Option<String> {
+    let output = Command::new("ps")
+        .args(["-o", "args=", "-p", &pid.to_string()])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    let args = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (output.status.success() && !args.is_empty()).then_some(args)
+}
+
+/// `<prefix>/bin/ahpd`, with npm's `prefix` from `home`'s `.npmrc`, when it is
+/// there. The last `prefix` line wins, as npm reads it.
+fn npm_prefix_ahpd(home: &Path) -> Option<PathBuf> {
+    let text = std::fs::read_to_string(home.join(".npmrc")).ok()?;
+    let prefix = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(key, _)| key.trim() == "prefix")
+        .map(|(_, value)| value.trim())
+        .next_back()?;
+    let home_text = home.to_string_lossy();
+    let prefix = match prefix.strip_prefix('~') {
+        Some(rest) => format!("{home_text}{rest}"),
+        None => prefix.replace("${HOME}", &home_text),
+    };
+    let ahpd = Path::new(&prefix).join("bin").join("ahpd");
+    ahpd.is_file().then_some(ahpd)
+}
+
+/// The ahpd the desk uses: the set path, else its own install, else `PATH`,
+/// else, given `off_path`, the one its record names as running, else the one
+/// in npm's prefix; `None` when there is none.
 /// A set path that is not there is an error, never a reason to use another.
 pub fn find(
     set: Option<&Path>,
     installed: Option<Launcher>,
     path_var: Option<OsString>,
+    off_path: Option<OffPath>,
     version: impl Fn(&Launcher) -> Result<String, String>,
 ) -> Result<Option<Found>, String> {
     let (launcher, origin) = if let Some(set) = set {
@@ -428,6 +516,13 @@ pub fn find(
         (installed, Origin::Installed)
     } else if let Some(found) = on_path(path_var) {
         (plain(&found), Origin::Path)
+    } else if let Some(running) = off_path
+        .as_ref()
+        .and_then(|off| running_ahpd(&off.config, off.args_of))
+    {
+        (running, Origin::Running)
+    } else if let Some(found) = off_path.as_ref().and_then(|off| npm_prefix_ahpd(&off.home)) {
+        (plain(&found), Origin::Npm)
     } else {
         return Ok(None);
     };
@@ -553,12 +648,13 @@ pub(crate) fn token_in_connect_url(record: &serde_json::Value) -> Option<String>
 }
 
 /// `ahpd start` in `folder`, the folder it serves when its config names none,
-/// with the desk's token file; then what is on.
+/// with the desk's token file and, when given, `port`; then what is on.
 pub fn start(
     launcher: &Launcher,
     config: &Path,
     folder: &Path,
     token_file: &Path,
+    port: Option<u16>,
 ) -> Result<Running, String> {
     // ahpd writes a missing token file, but not the folder it goes in.
     if let Some(folder) = token_file.parent() {
@@ -568,9 +664,12 @@ pub fn start(
     // The log keeps every run; only what this start adds says why it failed.
     let log = config.join("daemon.log");
     let before = std::fs::metadata(&log).map(|meta| meta.len()).unwrap_or(0);
-    let output = launcher
-        .command()
-        .arg("start")
+    let mut command = launcher.command();
+    command.arg("start");
+    if let Some(port) = port {
+        command.arg("--port").arg(port.to_string());
+    }
+    let output = command
         .arg("--connection-token-file")
         .arg(token_file)
         .current_dir(folder)
@@ -660,7 +759,9 @@ pub async fn find_local_ahpd(
     let installed = local.installed();
     let path_var = std::env::var_os("PATH");
     tauri::async_runtime::spawn_blocking(move || {
-        let Some(found) = find(ahpd_path.as_deref(), installed, path_var, version)? else {
+        let off_path = OffPath::of_this_computer();
+        let Some(found) = find(ahpd_path.as_deref(), installed, path_var, off_path, version)?
+        else {
             return Ok(None);
         };
         let mut view = FoundView::from(&found);
@@ -709,6 +810,18 @@ pub async fn serve_local_folder(
     .map_err(|err| err.to_string())?
 }
 
+/// The first port from ahpd's default up that nothing on `127.0.0.1` listens
+/// on, which Add host saves a host the desk installs ahpd for on (decision
+/// `a-local-install-starts-on-the-first-free-port`). Binding is what ahpd
+/// will do, and works where `/proc` is not, as on macOS.
+#[tauri::command]
+pub fn local_free_port() -> u16 {
+    let port = crate::ssh_install::AHPD_PORT;
+    (port..=u16::MAX)
+        .find(|port| std::net::TcpListener::bind(("127.0.0.1", *port)).is_ok())
+        .unwrap_or(port)
+}
+
 /// The folder Add host offers to serve before one is picked: the home folder.
 #[tauri::command]
 pub fn local_home_folder() -> Result<String, String> {
@@ -724,13 +837,14 @@ pub struct LocalState {
 }
 
 /// The ahpd a local host uses: its set path, else the desk's install, else
-/// `PATH`; refused when there is none or it is too old (decision
+/// `PATH`, else its record or npm's prefix; refused when there is none or it is too old (decision
 /// `an-ahpd-too-old-on-path-is-shown-not-replaced`).
 fn launcher_for(local: &LocalAhpd, ahpd_path: Option<&str>) -> Result<Launcher, String> {
     let found = find(
         ahpd_path.map(Path::new),
         local.installed(),
         std::env::var_os("PATH"),
+        OffPath::of_this_computer(),
         version,
     )?
     .ok_or("there is no ahpd on this computer")?;
@@ -778,7 +892,7 @@ fn publish(
 #[tauri::command]
 pub async fn local_ahpd_status(app: AppHandle, id: String) -> Result<LocalState, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let (ahpd_path, started) = app.state::<HostStore>().local(&id)?;
+        let (ahpd_path, started, _) = app.state::<HostStore>().local(&id)?;
         let launcher = launcher_for(&app.state::<LocalAhpd>(), ahpd_path.as_deref())?;
         let running = status(&launcher, &this_config_dir()?)?;
         publish(&app, &id, running.as_ref(), started)
@@ -790,7 +904,7 @@ pub async fn local_ahpd_status(app: AppHandle, id: String) -> Result<LocalState,
 /// Starts the local host's ahpd, or takes the one already on, which the desk
 /// then did not start. Blocks while ahpd starts.
 pub fn start_host(app: &AppHandle, id: &str) -> Result<LocalState, String> {
-    let (ahpd_path, started) = app.state::<HostStore>().local(id)?;
+    let (ahpd_path, started, port) = app.state::<HostStore>().local(id)?;
     let local = app.state::<LocalAhpd>();
     let launcher = launcher_for(&local, ahpd_path.as_deref())?;
     let config = this_config_dir()?;
@@ -799,7 +913,11 @@ pub fn start_host(app: &AppHandle, id: &str) -> Result<LocalState, String> {
     }
     let token_file = local.prefix.join("connection-token");
     let _starting = Starting::begin(app, id);
-    let running = start(&launcher, &config, &home_folder()?, &token_file)?;
+    // An ahpd on the default port keeps its config's; a host saved on another
+    // port, as a local install on a taken 9187 is, starts there (decision
+    // `a-local-install-starts-on-the-first-free-port`).
+    let port = (port != crate::ssh_install::AHPD_PORT).then_some(port);
+    let running = start(&launcher, &config, &home_folder()?, &token_file, port)?;
     publish(app, id, Some(&running), true)
 }
 
@@ -842,7 +960,7 @@ pub fn local_starting(local: State<'_, LocalAhpd>) -> Vec<String> {
 /// Stops the local host's ahpd, only when the desk started it. Blocks while
 /// ahpd stops.
 pub fn stop_host(app: &AppHandle, id: &str) -> Result<LocalState, String> {
-    let (ahpd_path, started) = app.state::<HostStore>().local(id)?;
+    let (ahpd_path, started, _) = app.state::<HostStore>().local(id)?;
     let launcher = launcher_for(&app.state::<LocalAhpd>(), ahpd_path.as_deref())?;
     if !started {
         return match status(&launcher, &this_config_dir()?)? {
@@ -940,7 +1058,8 @@ pub async fn install_local_ahpd(
         let installed = local
             .installed()
             .ok_or("npm finished, but @ahpd/server is not in the prefix")?;
-        find(None, Some(installed), None, version).map(|found| found.as_ref().map(FoundView::from))
+        find(None, Some(installed), None, None, version)
+            .map(|found| found.as_ref().map(FoundView::from))
     })
     .await
     .map_err(|err| err.to_string())?
@@ -1003,6 +1122,7 @@ mod tests {
             Some(&set),
             Some(installed(&scratch.0)),
             path_var,
+            None,
             says("0.11.0"),
         )
         .unwrap()
@@ -1020,6 +1140,7 @@ mod tests {
             Some(&scratch.0.join("gone")),
             None,
             path_var,
+            None,
             says("0.11.0"),
         )
         .unwrap_err();
@@ -1031,9 +1152,15 @@ mod tests {
         let scratch = Scratch::new();
         scratch.file(&format!("bin/{SHIM}"), "");
         let path_var = Some(scratch.0.join("bin").into_os_string());
-        let found = find(None, Some(installed(&scratch.0)), path_var, says("0.11.0"))
-            .unwrap()
-            .unwrap();
+        let found = find(
+            None,
+            Some(installed(&scratch.0)),
+            path_var,
+            None,
+            says("0.11.0"),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(found.origin, Origin::Installed);
         assert_eq!(FoundView::from(&found).path, scratch.0.join("main.js"));
     }
@@ -1050,7 +1177,9 @@ mod tests {
             scratch.0.join("second"),
         ])
         .ok();
-        let found = find(None, None, path_var, says("0.11.0")).unwrap().unwrap();
+        let found = find(None, None, path_var, None, says("0.11.0"))
+            .unwrap()
+            .unwrap();
         assert_eq!(found.origin, Origin::Path);
         assert_eq!(found.launcher.program, first);
     }
@@ -1059,8 +1188,168 @@ mod tests {
     fn local_ahpd_none_found() {
         let scratch = Scratch::new();
         let path_var = Some(scratch.0.clone().into_os_string());
-        assert_eq!(find(None, None, path_var, says("0.11.0")).unwrap(), None);
-        assert_eq!(find(None, None, None, says("0.11.0")).unwrap(), None);
+        assert_eq!(
+            find(None, None, path_var, None, says("0.11.0")).unwrap(),
+            None
+        );
+        assert_eq!(find(None, None, None, None, says("0.11.0")).unwrap(), None);
+    }
+
+    /// An `OffPath` on `scratch`: the config folder `config/`, the home folder
+    /// `home/`, and every pid running `args`.
+    fn off_path(scratch: &Scratch, args_of: fn(u32) -> Option<String>) -> Option<OffPath> {
+        Some(OffPath {
+            config: scratch.0.join("config"),
+            home: scratch.0.join("home"),
+            args_of,
+        })
+    }
+
+    fn runs_ahpd(_: u32) -> Option<String> {
+        Some("/n/node /p/bin/ahpd start --connection-token-file /t".into())
+    }
+
+    #[test]
+    fn local_ahpd_the_record_names_a_running_ahpd() {
+        let scratch = Scratch::new();
+        scratch.file("config/daemon.json", r#"{"pid": 4242}"#);
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, runs_ahpd),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(found.origin, Origin::Running);
+        assert_eq!(found.launcher.program, PathBuf::from("/n/node"));
+        assert_eq!(found.launcher.before, vec![OsString::from("/p/bin/ahpd")]);
+        let (key, path) = &found.launcher.env[0];
+        assert_eq!(key, "PATH");
+        assert_eq!(
+            std::env::split_paths(path).next(),
+            Some(PathBuf::from("/n"))
+        );
+        assert_eq!(FoundView::from(&found).path, PathBuf::from("/p/bin/ahpd"));
+
+        let server = |_| Some("/n/node /g/lib/node_modules/@ahpd/server/dist/main.js".into());
+        let found = find(None, None, None, off_path(&scratch, server), says("0.13.0"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(found.origin, Origin::Running);
+    }
+
+    #[test]
+    fn local_ahpd_a_record_of_another_program_or_no_pid_is_ignored() {
+        let scratch = Scratch::new();
+        scratch.file("config/daemon.json", r#"{"pid": 4242}"#);
+        let python = |_| Some("/usr/bin/python3 x.py".into());
+        assert_eq!(
+            find(None, None, None, off_path(&scratch, python), says("0.13.0")).unwrap(),
+            None
+        );
+        assert_eq!(
+            find(
+                None,
+                None,
+                None,
+                off_path(&scratch, |_| None),
+                says("0.13.0")
+            )
+            .unwrap(),
+            None,
+            "a pid that is gone"
+        );
+        scratch.file("config/daemon.json", r#"{"url": "ws://127.0.0.1:9187"}"#);
+        assert_eq!(
+            find(
+                None,
+                None,
+                None,
+                off_path(&scratch, runs_ahpd),
+                says("0.13.0")
+            )
+            .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn local_ahpd_npms_prefix_holds_an_ahpd() {
+        let scratch = Scratch::new();
+        scratch.file("home/.npmrc", "fund=false\nprefix = ~/.npm-global\n");
+        assert_eq!(
+            find(
+                None,
+                None,
+                None,
+                off_path(&scratch, |_| None),
+                says("0.13.0")
+            )
+            .unwrap(),
+            None,
+            "no ahpd in the prefix"
+        );
+        let ahpd = scratch.file("home/.npm-global/bin/ahpd", "");
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, |_| None),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(found.origin, Origin::Npm);
+        assert_eq!(found.launcher.program, ahpd);
+
+        scratch.file("home/.npmrc", "prefix=/old\nprefix=${HOME}/.npm-global\n");
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, |_| None),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(found.launcher.program, ahpd, "the last prefix wins");
+    }
+
+    #[test]
+    fn local_ahpd_path_comes_before_the_record_and_the_record_before_npm() {
+        let scratch = Scratch::new();
+        scratch.file("config/daemon.json", r#"{"pid": 4242}"#);
+        scratch.file("home/.npmrc", "prefix=~/.npm-global\n");
+        scratch.file("home/.npm-global/bin/ahpd", "");
+        let on_path = scratch.file(&format!("bin/{SHIM}"), "");
+        let path_var = || Some(scratch.0.join("bin").into_os_string());
+
+        let found = find(
+            None,
+            None,
+            path_var(),
+            off_path(&scratch, runs_ahpd),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            (found.origin, found.launcher.program),
+            (Origin::Path, on_path)
+        );
+
+        let found = find(
+            None,
+            None,
+            None,
+            off_path(&scratch, runs_ahpd),
+            says("0.13.0"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(found.origin, Origin::Running);
     }
 
     #[test]
@@ -1068,15 +1357,15 @@ mod tests {
         let scratch = Scratch::new();
         scratch.file(&format!("bin/{SHIM}"), "");
         let path_var = || Some(scratch.0.join("bin").into_os_string());
-        let old = find(None, None, path_var(), says("0.7.0"))
+        let old = find(None, None, path_var(), None, says("0.7.0"))
             .unwrap()
             .unwrap();
         assert!(!old.supported());
-        assert!(find(None, None, path_var(), says("0.8.0"))
+        assert!(find(None, None, path_var(), None, says("0.8.0"))
             .unwrap()
             .unwrap()
             .supported());
-        assert!(find(None, None, path_var(), says("0.12.0-rc.1"))
+        assert!(find(None, None, path_var(), None, says("0.12.0-rc.1"))
             .unwrap()
             .unwrap()
             .supported());
@@ -1087,7 +1376,7 @@ mod tests {
         let scratch = Scratch::new();
         scratch.file(&format!("bin/{SHIM}"), "");
         let path_var = Some(scratch.0.join("bin").into_os_string());
-        assert!(find(None, None, path_var, |_| Err("no".into())).is_err());
+        assert!(find(None, None, path_var, None, |_| Err("no".into())).is_err());
     }
 
     #[test]
@@ -1240,7 +1529,7 @@ mod tests {
         local
             .install(&["@ahpd/agent-claude".into()], |text| println!("| {text}"))
             .unwrap();
-        let found = find(None, local.installed(), None, version)
+        let found = find(None, local.installed(), None, None, version)
             .unwrap()
             .unwrap();
         assert_eq!(found.origin, Origin::Installed);
@@ -1270,6 +1559,17 @@ mod tests {
             log_since(&log, 10_000),
             "an earlier run failed\nthis run failed\n"
         );
+    }
+
+    #[test]
+    fn local_ahpd_a_taken_default_port_moves_the_install_up() {
+        let default = crate::ssh_install::AHPD_PORT;
+        // Something else on 9187, as a running ahpd may be, leaves nothing to hold.
+        let Ok(_held) = std::net::TcpListener::bind(("127.0.0.1", default)) else {
+            eprintln!("skipped: 127.0.0.1:{default} is taken by another program");
+            return;
+        };
+        assert!(local_free_port() > default);
     }
 
     #[test]
@@ -1440,7 +1740,7 @@ mod tests {
         };
         assert_eq!(status(&ahpd, &config).unwrap(), None);
         let token_file = scratch.0.join("not-made-yet").join("token");
-        let on = start(&ahpd, &config, &folder, &token_file).unwrap();
+        let on = start(&ahpd, &config, &folder, &token_file, None).unwrap();
         println!("{on:?}");
         assert_eq!(on.url, "ws://127.0.0.1:9324");
         let written = fs::read_to_string(&token_file).unwrap();
@@ -1458,7 +1758,7 @@ mod tests {
     #[test]
     #[ignore = "needs an ahpd on PATH"]
     fn local_ahpd_the_real_path() {
-        let found = find(None, None, std::env::var_os("PATH"), version).unwrap();
+        let found = find(None, None, std::env::var_os("PATH"), None, version).unwrap();
         println!(
             "{found:?} supported={:?}",
             found.as_ref().map(Found::supported)

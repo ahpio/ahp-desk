@@ -85,6 +85,7 @@ fn main() {
             "publish_host_running",
             "host_running",
             "find_local_ahpd",
+            "local_free_port",
             "install_local_ahpd",
             "add_local_backends",
             "serve_local_folder",
