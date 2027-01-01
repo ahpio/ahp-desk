@@ -14,7 +14,7 @@ import {
   type UninstallStep,
 } from './ipc.js';
 import { InstallSteps, withStep, type StepState } from './InstallSteps.js';
-import { UpdateLate, type HostStatus, type HostStatuses, type UpdateWay } from './status.js';
+import { UpdateLate, type HostStatus, type HostStatuses, type UpdateOffer } from './status.js';
 import { shortUrl } from './url.js';
 import { useLocalStarting } from './useLocalStarting.js';
 import { useTunnels } from './useTunnels.js';
@@ -147,9 +147,21 @@ function tunnelWord(tunnel: TunnelState): 'tunnel.down' | 'tunnel.keyChanged' | 
   return tunnel.key.reason === 'changedKey' ? 'tunnel.keyChanged' : 'tunnel.keyNew';
 }
 
-/** The ⋯ menu of one row; it closes on a click anywhere else. */
-function RowMenu({ onEdit, onRemove }: { onEdit: () => void; onRemove: () => void }) {
-  const [open, setOpen] = useState(false);
+/** The ⋯ menu of one row, which a right-click on the row opens too; it closes on a click anywhere else. */
+function RowMenu({
+  open,
+  setOpen,
+  onUpdate,
+  onEdit,
+  onRemove,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** Updates the host's ahpd, or `null` when there is nothing to update or no way to. */
+  onUpdate: (() => void) | null;
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useOutsideClose(ref, open, () => setOpen(false));
   return (
@@ -159,6 +171,17 @@ function RowMenu({ onEdit, onRemove }: { onEdit: () => void; onRemove: () => voi
       </button>
       {open && (
         <div className="menu-items" role="menu">
+          {onUpdate !== null && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onUpdate();
+              }}
+            >
+              {t('hosts.updateAhpd')}
+            </button>
+          )}
           <button
             role="menuitem"
             onClick={() => {
@@ -203,13 +226,21 @@ export function HostList({
 }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState<string | null>(null);
+  // The host whose menu is open.
+  const [menuOf, setMenuOf] = useState<string | null>(null);
   const [error, setError] = useState<string | UpdateLate | null>(null);
   const tunnels = useTunnels();
   const starting = useLocalStarting();
   // How each host's ahpd can be updated, asked again when the list or a host's connection changes:
-  // ahpd's own command is asked about on each connection.
-  const [ways, setWays] = useState<Record<string, UpdateWay | null>>({});
-  // The local hosts on an ahpd the desk did not install, read with the ways so a redraw asks nothing.
+  // ahpd's own command is asked about on each connection, and a refusal again when the window gets the focus.
+  const [offers, setOffers] = useState<Record<string, UpdateOffer>>({});
+  const [focused, setFocused] = useState(0);
+  useEffect(() => {
+    const onFocus = () => setFocused((times) => times + 1);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
+  // The local hosts on an ahpd the desk did not install, read with the offers so a redraw asks nothing.
   const [selfUpdates, setSelfUpdates] = useState<Record<string, boolean>>({});
   const connections = hosts
     .map((host) => {
@@ -226,13 +257,13 @@ export function HostList({
       ),
     ).then((all) => {
       if (!live) return;
-      setWays(Object.fromEntries(all.map(([id, way]) => [id, way])));
+      setOffers(Object.fromEntries(all.map(([id, offer]) => [id, offer])));
       setSelfUpdates(Object.fromEntries(all.map(([id, , self]) => [id, self])));
     });
     return () => {
       live = false;
     };
-  }, [hosts, statuses, connections, latestAhpd]);
+  }, [hosts, statuses, connections, latestAhpd, focused]);
   // The host whose update waits on a click over running sessions, and the ones updating.
   const [confirmingUpdate, setConfirmingUpdate] = useState<string | null>(null);
   const [updating, setUpdating] = useState<ReadonlySet<string>>(new Set());
@@ -273,7 +304,7 @@ export function HostList({
         host.onDesk?.autoUpdate !== true ||
         // A found ahpd keeps autoUpdate from the defaults; it updates only on a click (plan 13 decision 2).
         selfUpdates[host.id] !== false ||
-        ways[host.id]?.kind !== 'ahpd' ||
+        offers[host.id]?.way?.kind !== 'ahpd' ||
         status.kind !== 'connected' ||
         status.ahpd === null ||
         !newer(latestAhpd, status.ahpd) ||
@@ -322,12 +353,20 @@ export function HostList({
             newer(latestAhpd, status.ahpd);
           // With no Update on an ahpd the desk did not install, the row says how to update it.
           const available = t('hosts.ahpdAvailable', { version: latestAhpd ?? '' });
+          const offer = offers[host.id];
           const note =
-            ways[host.id] === null && selfUpdates[host.id] === true
+            offer?.way === null && selfUpdates[host.id] === true
               ? `${available}. ${t('hosts.ahpdSelfUpdate')}`
               : available;
           // An update stops ahpd while it installs: the row says so through the drop, and offers no Retry.
           const updatingHost = updating.has(host.id);
+          const startUpdate =
+            behind && !updatingHost && (offer?.way ?? null) !== null
+              ? () =>
+                  statuses.running(host.id).length === 0
+                    ? update(host, latestAhpd, false)
+                    : setConfirmingUpdate(host.id)
+              : null;
           // While the desk starts its ahpd, the row says so and offers no Retry.
           const startingHost = starting.has(host.id) && status.kind !== 'connected';
           if (confirmingUpdate === host.id && latestAhpd !== null) {
@@ -361,7 +400,14 @@ export function HostList({
             );
           }
           return (
-            <li key={host.id} className="host">
+            <li
+              key={host.id}
+              className="host"
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setMenuOf(host.id);
+              }}
+            >
               <span
                 className={`dot ${startingHost ? 'connecting' : status.kind}`}
                 role="img"
@@ -410,7 +456,13 @@ export function HostList({
                   <button onClick={() => void run(statuses.retry(host.id))}>{t('hosts.retry')}</button>
                 )}
               </span>
-              <RowMenu onEdit={() => onEdit(host)} onRemove={() => setRemoving(host.id)} />
+              <RowMenu
+                open={menuOf === host.id}
+                setOpen={(open) => setMenuOf(open ? host.id : null)}
+                onUpdate={startUpdate}
+                onEdit={() => onEdit(host)}
+                onRemove={() => setRemoving(host.id)}
+              />
               {/* Under the whole row, from the name on, so the words and Update both fit. */}
               {updatingHost && (
                 <span className="row-note">
@@ -422,19 +474,15 @@ export function HostList({
                   <span className="note-text" title={note}>
                     {note}
                   </span>
-                  {(ways[host.id] ?? null) !== null && (
-                    <button
-                      className="link"
-                      onClick={() =>
-                        statuses.running(host.id).length === 0
-                          ? update(host, latestAhpd, false)
-                          : setConfirmingUpdate(host.id)
-                      }
-                    >
+                  {startUpdate !== null && (
+                    <button className="link" onClick={startUpdate}>
                       {t('hosts.update')}
                     </button>
                   )}
                 </span>
+              )}
+              {behind && !updatingHost && offer?.way === null && offer.why !== null && (
+                <span className="row-note why">{t('hosts.cannotUpdate', { why: offer.why })}</span>
               )}
             </li>
           );

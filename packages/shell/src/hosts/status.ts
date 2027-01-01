@@ -9,7 +9,7 @@ import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import { invoke } from '@tauri-apps/api/core';
 
 import { t } from '../i18n.js';
-import { checkUpdate, requestUpdate, type Requester } from './ahpd-update.js';
+import { checkUpdate, requestUpdate, type Requester, type UpdateCheck } from './ahpd-update.js';
 import { findLocalAhpd, hostToken, updateSshAhpd, type PublishedStatus, type ShellHost } from './ipc.js';
 import { OFFERED_PROTOCOL_VERSIONS, offering } from './protocol-versions.js';
 import { withToken } from './url.js';
@@ -38,6 +38,9 @@ const serverName = (info: ServerInfo) =>
 
 /** How the desk can update a host's ahpd: over SSH (plan 09 task 05), or through ahpd's own update command (task 04). */
 export type UpdateWay = { kind: 'ssh' } | { kind: 'ahpd' };
+
+/** What a host's row offers: the way to update its ahpd, or none, and why when ahpd said. */
+export type UpdateOffer = { way: UpdateWay | null; why: string | null };
 
 /**
  * How the desk can update a host's ahpd to `version`: over SSH for an ahpd the
@@ -109,8 +112,8 @@ export interface HostStatuses {
   retry(id: string): Promise<void>;
   /** The titles of the host's chats with a turn on, which an update would stop. */
   running(id: string): string[];
-  /** How the desk can update the host's ahpd to `version`, the one its row names, or `null` when it cannot. */
-  updateWay(host: ShellHost, version: string | null): Promise<UpdateWay | null>;
+  /** How the desk can update the host's ahpd to `version`, the one its row names, or why it cannot. */
+  updateWay(host: ShellHost, version: string | null): Promise<UpdateOffer>;
   /** Whether the host is a local one on an ahpd the desk did not install, which the person updates where it was installed. */
   selfUpdate(host: ShellHost): Promise<boolean>;
   /** Updates the host's ahpd to `version`, the one its row named; `force` once the person confirmed over running sessions. */
@@ -132,8 +135,8 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
   const servers = new Map<string, ServerInfo>();
   // One sync at a time, so two quick changes never add the same host twice.
   let syncing: Promise<void> = Promise.resolve();
-  // Each connection's answer to ahpd's check about a version, kept until the host reconnects, so a redraw asks nothing.
-  const checks = new Map<string, { client: unknown; version: string; may: Promise<boolean> }>();
+  // Each connection's answer to ahpd's check about a version, kept until the host reconnects. A no is not kept: its reason can pass.
+  const checks = new Map<string, { client: unknown; version: string; check: Promise<UpdateCheck> }>();
   // Where each local host's ahpd came from, by the path set on it; asking spawns ahpd, so once a window.
   const origins = new Map<string, { path: string | null; installed: Promise<boolean> }>();
 
@@ -223,16 +226,19 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
   }
 
   /** ahpd's check about `version` on the host's connection, or `null` while it is not a connected ahpd. */
-  const checkOf = (id: string, version: string): Promise<boolean> | null => {
+  const checkOf = (id: string, version: string): Promise<UpdateCheck> | null => {
     const status = statuses.status(id);
     const handle = multi.client(id);
     if (status.kind !== 'connected' || status.ahpd === null || handle === undefined) return null;
     const client = handle.rawClient();
     const kept = checks.get(id);
-    if (kept !== undefined && kept.client === client && kept.version === version) return kept.may;
-    const may = checkUpdate(handle as unknown as Requester, version);
-    checks.set(id, { client, version, may });
-    return may;
+    if (kept !== undefined && kept.client === client && kept.version === version) return kept.check;
+    const check = checkUpdate(handle as unknown as Requester, version).then((answer) => {
+      if (!answer.may && checks.get(id)?.check === check) checks.delete(id);
+      return answer;
+    });
+    checks.set(id, { client, version, check });
+    return check;
   };
 
   /** Whether a local host's ahpd is the one the desk installed: only that one updates on its own. */
@@ -290,8 +296,8 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
     retry: (id) => multi.reconnectHost(id),
     running,
     async updateWay(host, version) {
-      const may = host.ssh?.byDesk === true || version === null ? null : checkOf(host.id, version);
-      return wayFor(host, version, may === null ? null : await may);
+      const check = host.ssh?.byDesk === true || version === null ? null : await checkOf(host.id, version);
+      return { way: wayFor(host, version, check?.may ?? null), why: check?.may === false ? check.why : null };
     },
     async selfUpdate(host) {
       return host.kind === 'local' && !(await installedByDesk(host));
@@ -315,8 +321,10 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
         return;
       }
       const handle = multi.client(host.id);
-      const may = checkOf(host.id, version);
-      if (handle === undefined || may === null || !(await may)) throw new Error(t('hosts.noUpdateWay'));
+      const check = await checkOf(host.id, version);
+      if (handle === undefined || check === null) throw new Error(t('hosts.noUpdateWay'));
+      if (!check.may)
+        throw new Error(check.why === null ? t('hosts.noUpdateWay') : t('hosts.updateFailed', { why: check.why }));
       try {
         await requestUpdate(handle as unknown as Requester, { version, force });
       } catch (err) {

@@ -68,6 +68,11 @@ Update shows only when ahpd says, with `check`, that this token may update it; a
   On Linux ahpd answers only after npm is done, so the client's 30 second request timeout can come first, as on a Linux test machine on 2026-12-31.
   A timeout (`RpcTimeoutError`) or a connection dropped before the answer (`TransportError`) is not a refusal: `updateHost` goes on to the same wait.
   An error ahpd answers after that timeout is not seen, and ends as `hosts.updateLate`.
+- 2027-01-01: Softov's desk showed "ahpd available" with no Update and no reason.
+  The check was sent without `force`, so ahpd refused it while a turn ran, and the desk kept that no until the host reconnected.
+  `checkUpdate` now sends `{ version, check: true, force: true }` and answers `UpdateCheck`, which carries ahpd's reason; only a yes is kept per connection.
+  `updateWay` answers the way and the reason, the row shows the reason, and the row's menu has "Update ahpd" and opens on a right-click.
+  The update itself is still sent without `force` unless the person confirmed.
 - `HostList.tsx`: while an update runs, the row keeps "Updating ahpd…" and shows no Retry through the drop, for this way and task 05's.
 - Plan 03 task 07 uses the same way for the local ahpd, only when the desk installed it.
 - Verified: `pnpm typecheck`, `pnpm test` (53, with `ahpd-update.test.ts`), `cargo test` (137), `cargo clippy --all-targets -- -D warnings` through `pnpm lint`.

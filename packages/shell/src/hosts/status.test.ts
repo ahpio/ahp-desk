@@ -12,6 +12,12 @@ const ahpd = vi.hoisted(() => ({
   state: 'connecting',
   /** What the update request rejects with, or `null` when ahpd answers it and restarts. */
   error: null as Error | null,
+  /** The sessions with a turn on, which ahpd refuses an update over without `force`. */
+  turning: false,
+  /** Why ahpd refuses any update, or `null`. */
+  refusal: null as string | null,
+  /** How many checks it was asked. */
+  checks: 0,
   connect: async () => {},
 }));
 
@@ -45,8 +51,12 @@ vi.mock('@microsoft/agent-host-protocol/hosts', () => ({
     host = () => (this.added ? { state: { status: ahpd.state }, lastError: null } : undefined);
     client = () => ({
       rawClient: () => this,
-      request: async (_method: string, params: { check?: boolean }) => {
-        if (params.check === true) return { may: true };
+      request: async (_method: string, params: { check?: boolean; force?: boolean }) => {
+        if (params.check === true) {
+          ahpd.checks += 1;
+          const why = ahpd.refusal ?? (ahpd.turning && params.force !== true ? 'A turn is running.' : null);
+          return why === null ? { may: true } : { may: false, why };
+        }
         if (ahpd.error !== null) throw ahpd.error;
         ahpd.state = 'disconnected';
         return { restarting: true };
@@ -148,5 +158,41 @@ describe('updateHost through ahpd', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(end).not.toBeInstanceOf(UpdateLate);
     expect((end as Error).message).toBe(t('hosts.updateFailed', { why: error.message }));
+  });
+});
+
+describe('updateWay through ahpd', () => {
+  let statuses: HostStatuses;
+
+  beforeEach(async () => {
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    vi.stubGlobal('navigator', { languages: ['en-US'] });
+    vi.stubGlobal('document', { documentElement: {} });
+    Object.assign(ahpd, { version: '0.14.0', error: null, turning: false, refusal: null, checks: 0 });
+    statuses = createHostStatuses(() => {});
+    await statuses.sync([local]);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('offers Update while a turn runs, since the row asks before it stops one', async () => {
+    ahpd.turning = true;
+    expect(await statuses.updateWay(local, '0.18.0')).toEqual({ way: { kind: 'ahpd' }, why: null });
+  });
+
+  it("gives ahpd's reason when it refuses, and asks again the next time", async () => {
+    ahpd.refusal = 'This ahpd runs in the foreground.';
+    expect(await statuses.updateWay(local, '0.18.0')).toEqual({ way: null, why: 'This ahpd runs in the foreground.' });
+    ahpd.refusal = null;
+    expect(await statuses.updateWay(local, '0.18.0')).toEqual({ way: { kind: 'ahpd' }, why: null });
+  });
+
+  it('asks once for a connection that may update', async () => {
+    await statuses.updateWay(local, '0.18.0');
+    await statuses.updateWay(local, '0.18.0');
+    expect(ahpd.checks).toBe(1);
+  });
+
+  it('has neither a way nor a reason before npm has named a version', async () => {
+    expect(await statuses.updateWay(local, null)).toEqual({ way: null, why: null });
   });
 });
