@@ -3,13 +3,13 @@
  * `MultiHostClient` that reconnects on its own.
  */
 
-import { AhpClient, RpcError, type AhpTransport } from '@microsoft/agent-host-protocol/client';
+import { AhpClient, RpcError, RpcTimeoutError, TransportError, type AhpTransport } from '@microsoft/agent-host-protocol/client';
 import { MultiHostClient } from '@microsoft/agent-host-protocol/hosts';
 import { WebSocketTransport } from '@microsoft/agent-host-protocol/ws';
 import { invoke } from '@tauri-apps/api/core';
 
 import { t } from '../i18n.js';
-import { checkUpdate, requestUpdate, type Requester } from './ahpd-update.js';
+import { checkUpdate, requestUpdate, type Requester, type UpdateCheck } from './ahpd-update.js';
 import { findLocalAhpd, hostToken, updateSshAhpd, type PublishedStatus, type ShellHost } from './ipc.js';
 import { OFFERED_PROTOCOL_VERSIONS, offering } from './protocol-versions.js';
 import { withToken } from './url.js';
@@ -39,6 +39,9 @@ const serverName = (info: ServerInfo) =>
 /** How the desk can update a host's ahpd: over SSH (plan 09 task 05), or through ahpd's own update command (task 04). */
 export type UpdateWay = { kind: 'ssh' } | { kind: 'ahpd' };
 
+/** What a host's row offers: the way to update its ahpd, or none, and why when ahpd said. */
+export type UpdateOffer = { way: UpdateWay | null; why: string | null };
+
 /**
  * How the desk can update a host's ahpd to `version`: over SSH for an ahpd the
  * desk installed there, else through ahpd's own update command when `may`,
@@ -51,8 +54,22 @@ export function wayFor(host: ShellHost, version: string | null, may: boolean | n
   return may === true ? { kind: 'ahpd' } : null;
 }
 
-/** How long an update through ahpd may take to come back on the new version: npm's install, and on Windows a helper that runs it after the daemon stops. */
-const UPDATE_RETURN_MS = 3 * 60 * 1000;
+/**
+ * How long an update through ahpd may take to come back on the new version:
+ * npm's install, and on Windows a helper that runs it after the daemon stops
+ * and moves the plugins, over 3 minutes on a slow machine.
+ */
+const UPDATE_RETURN_MS = 10 * 60 * 1000;
+
+/** ahpd was asked to update and is not back on that version in time. It may still come: `HostStatuses.isBack` tells. */
+export class UpdateLate extends Error {
+  constructor(
+    readonly hostId: string,
+    readonly version: string,
+  ) {
+    super(t('hosts.updateLate', { version }));
+  }
+}
 
 /**
  * `SessionStatus.InProgress` of `@microsoft/agent-host-protocol`, written out
@@ -95,12 +112,14 @@ export interface HostStatuses {
   retry(id: string): Promise<void>;
   /** The titles of the host's chats with a turn on, which an update would stop. */
   running(id: string): string[];
-  /** How the desk can update the host's ahpd to `version`, the one its row names, or `null` when it cannot. */
-  updateWay(host: ShellHost, version: string | null): Promise<UpdateWay | null>;
+  /** How the desk can update the host's ahpd to `version`, the one its row names, or why it cannot. */
+  updateWay(host: ShellHost, version: string | null): Promise<UpdateOffer>;
   /** Whether the host is a local one on an ahpd the desk did not install, which the person updates where it was installed. */
   selfUpdate(host: ShellHost): Promise<boolean>;
   /** Updates the host's ahpd to `version`, the one its row named; `force` once the person confirmed over running sessions. */
   updateHost(host: ShellHost, version: string, force: boolean): Promise<void>;
+  /** Whether the host is connected on ahpd `version`, the one an update named. */
+  isBack(id: string, version: string): boolean;
 }
 
 /**
@@ -116,8 +135,8 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
   const servers = new Map<string, ServerInfo>();
   // One sync at a time, so two quick changes never add the same host twice.
   let syncing: Promise<void> = Promise.resolve();
-  // Each connection's answer to ahpd's check about a version, kept until the host reconnects, so a redraw asks nothing.
-  const checks = new Map<string, { client: unknown; version: string; may: Promise<boolean> }>();
+  // Each connection's answer to ahpd's check about a version, kept until the host reconnects. A no is not kept: its reason can pass.
+  const checks = new Map<string, { client: unknown; version: string; check: Promise<UpdateCheck> }>();
   // Where each local host's ahpd came from, by the path set on it; asking spawns ahpd, so once a window.
   const origins = new Map<string, { path: string | null; installed: Promise<boolean> }>();
 
@@ -207,16 +226,19 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
   }
 
   /** ahpd's check about `version` on the host's connection, or `null` while it is not a connected ahpd. */
-  const checkOf = (id: string, version: string): Promise<boolean> | null => {
+  const checkOf = (id: string, version: string): Promise<UpdateCheck> | null => {
     const status = statuses.status(id);
     const handle = multi.client(id);
     if (status.kind !== 'connected' || status.ahpd === null || handle === undefined) return null;
     const client = handle.rawClient();
     const kept = checks.get(id);
-    if (kept !== undefined && kept.client === client && kept.version === version) return kept.may;
-    const may = checkUpdate(handle as unknown as Requester, version);
-    checks.set(id, { client, version, may });
-    return may;
+    if (kept !== undefined && kept.client === client && kept.version === version) return kept.check;
+    const check = checkUpdate(handle as unknown as Requester, version).then((answer) => {
+      if (!answer.may && checks.get(id)?.check === check) checks.delete(id);
+      return answer;
+    });
+    checks.set(id, { client, version, check });
+    return check;
   };
 
   /** Whether a local host's ahpd is the one the desk installed: only that one updates on its own. */
@@ -232,14 +254,13 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
     return installed;
   };
 
-  /** Resolves once the host is connected on `version`, or rejects after `UPDATE_RETURN_MS`. */
+  /** Resolves once the host is connected on `version`, or rejects with `UpdateLate` after `UPDATE_RETURN_MS`. */
   const backOn = (id: string, version: string) =>
     new Promise<void>((resolve, reject) => {
       const until = Date.now() + UPDATE_RETURN_MS;
       const look = () => {
-        const status = statuses.status(id);
-        if (status.kind === 'connected' && status.ahpd === version) resolve();
-        else if (Date.now() > until) reject(new Error(t('hosts.updateFailed', { why: t('status.noAnswer') })));
+        if (statuses.isBack(id, version)) resolve();
+        else if (Date.now() > until) reject(new UpdateLate(id, version));
         else setTimeout(look, 500);
       };
       look();
@@ -275,8 +296,8 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
     retry: (id) => multi.reconnectHost(id),
     running,
     async updateWay(host, version) {
-      const may = host.ssh?.byDesk === true || version === null ? null : checkOf(host.id, version);
-      return wayFor(host, version, may === null ? null : await may);
+      const check = host.ssh?.byDesk === true || version === null ? null : await checkOf(host.id, version);
+      return { way: wayFor(host, version, check?.may ?? null), why: check?.may === false ? check.why : null };
     },
     async selfUpdate(host) {
       return host.kind === 'local' && !(await installedByDesk(host));
@@ -300,16 +321,25 @@ export function createHostStatuses(redraw: () => void): HostStatuses {
         return;
       }
       const handle = multi.client(host.id);
-      const may = checkOf(host.id, version);
-      if (handle === undefined || may === null || !(await may)) throw new Error(t('hosts.noUpdateWay'));
+      const check = await checkOf(host.id, version);
+      if (handle === undefined || check === null) throw new Error(t('hosts.noUpdateWay'));
+      if (!check.may)
+        throw new Error(check.why === null ? t('hosts.noUpdateWay') : t('hosts.updateFailed', { why: check.why }));
       try {
         await requestUpdate(handle as unknown as Requester, { version, force });
       } catch (err) {
-        throw new Error(t('hosts.updateFailed', { why: explain(err) }));
+        // On Linux ahpd answers once npm is done, which can outlast the client's request timeout, and its restart
+        // can drop the connection before the answer: neither is a refusal, so the wait below decides.
+        if (!(err instanceof RpcTimeoutError || err instanceof TransportError))
+          throw new Error(t('hosts.updateFailed', { why: explain(err) }));
       }
-      // ahpd answered before its restart; the connection drops and comes back on its own, on the new version.
+      // ahpd restarts; the connection drops and comes back on its own, on the new version.
       checks.delete(host.id);
       await backOn(host.id, version);
+    },
+    isBack(id, version) {
+      const status = statuses.status(id);
+      return status.kind === 'connected' && status.ahpd === version;
     },
   };
   return statuses;

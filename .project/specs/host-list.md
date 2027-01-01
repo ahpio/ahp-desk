@@ -92,6 +92,9 @@ WHEN a connected host's ahpd is older than npm's latest `@ahpd/server`
 THEN its row says "ahpd X available"
 AND it offers Update over SSH for an ahpd the desk installed there
 AND it offers Update through ahpd's own update command when ahpd's check lets the host's token update it
+AND a running turn does not hide Update: the row asks before it updates over one
+AND with no Update, the row says why, in ahpd's words, and asks ahpd again when the window gets the focus
+AND the row's menu, from ⋯ or a right-click on the row, has "Update ahpd" whenever the row has Update
 AND a local ahpd the desk did not install goes through that check too
 AND a local ahpd the desk did not install, with no such Update, adds "Update it where it was installed: npm i -g @ahpd/server"
 AND only the local ahpd the desk installed updates on its own, with "Update ahpd automatically" on.

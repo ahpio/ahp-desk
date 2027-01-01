@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { checkUpdate, mayUpdate, requestUpdate, UPDATE_METHOD, type Requester } from './ahpd-update.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkUpdate, readCheck, requestUpdate, UPDATE_METHOD, type Requester } from './ahpd-update.js';
 import type { ShellHost } from './ipc.js';
 import { wayFor } from './status.js';
 
@@ -15,15 +15,15 @@ function fake(answer: unknown, fails = false): Requester & { sent: [string, unkn
   };
 }
 
-describe('mayUpdate', () => {
+describe('readCheck', () => {
   it.each([
-    [{ current: '0.12.0', latest: '0.13.0', may: true }, true],
-    [{ current: '0.12.0', latest: '0.13.0', may: false, why: 'a checkout' }, false],
-    [{ may: 'true' }, false],
-    [null, false],
-    ['may', false],
+    [{ current: '0.12.0', latest: '0.13.0', may: true }, { may: true }],
+    [{ current: '0.12.0', latest: '0.13.0', may: false, why: 'a checkout' }, { may: false, why: 'a checkout' }],
+    [{ may: 'true' }, { may: false, why: null }],
+    [null, { may: false, why: null }],
+    ['may', { may: false, why: null }],
   ])('%j is %s', (answer, expected) => {
-    expect(mayUpdate(answer)).toBe(expected);
+    expect(readCheck(answer)).toEqual(expected);
   });
 });
 
@@ -36,16 +36,33 @@ describe('requestUpdate', () => {
 });
 
 describe('checkUpdate', () => {
-  it('asks with check about the version the row names, and is true when ahpd says may', async () => {
+  beforeEach(() => {
+    // No language picked, on an English system.
+    vi.stubGlobal('localStorage', { getItem: () => null });
+    vi.stubGlobal('navigator', { languages: ['en-US'] });
+    vi.stubGlobal('document', { documentElement: {} });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('asks with a forced check about the version the row names, and may when ahpd says so', async () => {
     const client = fake({ current: '0.12.0', latest: '0.13.0', may: true });
-    expect(await checkUpdate(client, '0.13.0')).toBe(true);
-    expect(client.sent).toEqual([[UPDATE_METHOD, { version: '0.13.0', check: true }]]);
+    expect(await checkUpdate(client, '0.13.0')).toEqual({ may: true });
+    expect(client.sent).toEqual([[UPDATE_METHOD, { version: '0.13.0', check: true, force: true }]]);
   });
 
-  it('is false for a refused token, an ahpd without the command, and a refusal by check', async () => {
-    expect(await checkUpdate(fake({ code: -32009, message: 'only the deployment token' }, true), '0.13.0')).toBe(false);
-    expect(await checkUpdate(fake({ code: -32601, message: 'Method not found' }, true), '0.13.0')).toBe(false);
-    expect(await checkUpdate(fake({ current: '0.12.0', latest: '0.13.0', may: false, why: 'a link' }), '0.13.0')).toBe(false);
+  it('says why for a refused token, an ahpd without the command, and a refusal by check', async () => {
+    expect(await checkUpdate(fake({ code: -32009, message: 'only the deployment token' }, true), '0.13.0')).toEqual({
+      may: false,
+      why: 'only the deployment token',
+    });
+    expect(await checkUpdate(fake({ code: -32601, message: 'Method not found' }, true), '0.13.0')).toEqual({
+      may: false,
+      why: 'it is older than 0.13.0, the first that can update itself.',
+    });
+    expect(await checkUpdate(fake({ current: '0.12.0', latest: '0.13.0', may: false, why: 'a link' }), '0.13.0')).toEqual({
+      may: false,
+      why: 'a link',
+    });
   });
 });
 

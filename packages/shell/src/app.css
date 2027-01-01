@@ -633,6 +633,13 @@ button.choice {
   white-space: nowrap;
 }
 
+/* Why there is no Update, whole, under the notice. */
+.host .row-note.why {
+  color: var(--oo-color-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .host .row-note .note-text {
   min-width: 0;
   overflow: hidden;

@@ -5,6 +5,8 @@
  * and restarts, answering before the restart drops the connection.
  */
 
+import { t } from '../i18n.js';
+
 /** The AHP method of ahpd's update command. */
 export const UPDATE_METHOD = 'x-ahpd/update';
 
@@ -23,9 +25,17 @@ export interface Requester {
   request(method: string, params: unknown): Promise<unknown>;
 }
 
-/** Whether ahpd's answer to a check lets this connection update it. A refusal or a malformed answer is false. */
-export function mayUpdate(answer: unknown): boolean {
-  return typeof answer === 'object' && answer !== null && (answer as { may?: unknown }).may === true;
+/** ahpd's answer to a check: it may be updated, or why not, in ahpd's words, when it says. */
+export type UpdateCheck = { may: true } | { may: false; why: string | null };
+
+/** JSON-RPC's code for a method the server does not have. */
+const METHOD_NOT_FOUND = -32601;
+
+/** Reads ahpd's answer to a check. A malformed answer is a no without a reason. */
+export function readCheck(answer: unknown): UpdateCheck {
+  const { may, why } = (typeof answer === 'object' && answer !== null ? answer : {}) as { may?: unknown; why?: unknown };
+  if (may === true) return { may: true };
+  return { may: false, why: typeof why === 'string' && why !== '' ? why : null };
 }
 
 /** Sends the command on `client`. */
@@ -35,14 +45,17 @@ export function requestUpdate(client: Requester, params: UpdateParams): Promise<
 
 /**
  * Asks with `check` about `version`, the one the row would install, so ahpd
- * answers about that version and asks npm nothing of its own. An ahpd without
- * the command (`-32601`), a token it refuses, or a check that fails for any
- * other reason is false: the row keeps its notice without Update.
+ * answers about that version and asks npm nothing of its own. The check is
+ * forced: a running turn is no reason to hide Update, since the list asks the
+ * person before it updates over one. An ahpd without the command, a token it
+ * refuses, or a check that fails for any other reason is a no with that reason.
  */
-export async function checkUpdate(client: Requester, version: string): Promise<boolean> {
+export async function checkUpdate(client: Requester, version: string): Promise<UpdateCheck> {
   try {
-    return mayUpdate(await requestUpdate(client, { version, check: true }));
-  } catch {
-    return false;
+    return readCheck(await requestUpdate(client, { version, check: true, force: true }));
+  } catch (err) {
+    const { code, message } = (typeof err === 'object' && err !== null ? err : {}) as { code?: unknown; message?: unknown };
+    if (code === METHOD_NOT_FOUND) return { may: false, why: t('hosts.noUpdateCommand') };
+    return { may: false, why: typeof message === 'string' ? message : String(err) };
   }
 }
