@@ -1,6 +1,6 @@
 ---
 title: The finding and the free port work by hand on the Debian test box
-status: todo
+status: done
 depends:
   - task-01-find-through-the-record-and-npms-prefix.md
   - task-02-add-host-names-the-new-origins.md
@@ -16,7 +16,8 @@ On the Debian test box, with a debug deb of this plan's branch, the three cases 
 
 ## Files
 
-- none.
+- `UPDATE: src-tauri/src/local_ahpd.rs` - `with_a_node`, so an ahpd found with no `node` on `PATH` runs on the bundled one.
+- `UPDATE: packages/shell/src/hosts/LocalForm.tsx` - the not-found line and the port note one under the other.
 
 ## Steps
 
@@ -33,3 +34,17 @@ On the Debian test box, with a debug deb of this plan's branch, the three cases 
 
 ## Resume
 
+2026-12-31, on a Debian 13 test VM with debug debs of this branch.
+
+- Step 2: "ahpd 0.13.0, running", no install offered; saving connected to the same process.
+- Step 3: "ahpd 0.13.0, in npm's global folder"; saving started it and connected.
+- Step 4, plan 13's check: the row showed "ahpd 0.18.0 available" and Update; the update moved ahpd and its backends to 0.18.0 and the desk reconnected.
+  The row also said "Request "x-ahpd/update" timed out after 30000ms" while the update went on; plan 09 task 04 has the fix, in a change of its own.
+- Step 5: the form said ahpd will listen on 9188; the install started there, and again on 9188 after a desk restart.
+- Step 6: done.
+
+Two faults were found and fixed here, and both checked again in a debug deb with a home folder of its own.
+
+- With no `node` on the desk's `PATH`, the found ahpd could not run and Save and start stayed off.
+  With `PATH=/usr/bin:/bin`, ahpd 0.18.0 in npm's folder is now found, gets Claude and cofold from the bundled npm, starts on the bundled Node and connects.
+- The not-found line and the port note stood side by side in two narrow columns; they now stand one under the other.

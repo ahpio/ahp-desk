@@ -1,6 +1,6 @@
 ---
 title: Add host names an ahpd found running or in npm's global folder
-status: todo
+status: done
 depends: [task-01-find-through-the-record-and-npms-prefix.md]
 layer: "packages/shell"
 refs:
@@ -32,3 +32,4 @@ Add host shows an ahpd found through its record as running, and one found throug
 
 ## Resume
 
+2026-12-05: built. `status.ts` checks only `installed`, so `running` and `npm` are treated as `path` there.

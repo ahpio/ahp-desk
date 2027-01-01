@@ -245,10 +245,13 @@ export function forgetSshKey(address: string, port: number): Promise<void> {
   return invoke('forget_ssh_key', { address, port });
 }
 
-/** An ahpd on this computer, and where it was found: the path set on the host, the desk's own install, or `PATH`. */
+/**
+ * An ahpd on this computer, and where it was found: the path set on the host, the desk's own install, `PATH`,
+ * or, when `PATH` misses it on Linux and macOS, its record as running or npm's global folder.
+ */
 export interface FoundAhpd {
   path: string;
-  origin: 'set' | 'installed' | 'path';
+  origin: 'set' | 'installed' | 'path' | 'running' | 'npm';
   version: string;
   /** False for an ahpd older than the oldest the desk drives. */
   supported: boolean;
@@ -259,6 +262,14 @@ export interface FoundAhpd {
 /** The ahpd the desk would use for a `local` host, or null when there is none. */
 export function findLocalAhpd(ahpdPath: string | null): Promise<FoundAhpd | null> {
   return invoke<FoundAhpd | null>('find_local_ahpd', { ahpdPath });
+}
+
+/** ahpd's default port, 9187, which an install moves up from when something else listens there. */
+export const AHPD_PORT = 9187;
+
+/** The first port from 9187 up that nothing on this computer listens on, for an ahpd the desk installs. */
+export function localFreePort(): Promise<number> {
+  return invoke<number>('local_free_port');
 }
 
 /** Adds `backends` to the ahpd a local host would use, calling `onEvent` with each line ahpd writes. */

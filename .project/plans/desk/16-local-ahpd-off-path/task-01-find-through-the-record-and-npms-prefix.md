@@ -1,6 +1,6 @@
 ---
 title: A local ahpd is found through its record and npm's prefix
-status: todo
+status: done
 depends: []
 layer: "src-tauri"
 refs:
@@ -45,3 +45,4 @@ On Linux and macOS, when the set path, the desk's install and `PATH` find no ahp
 
 ## Resume
 
+2026-12-05: built. `find` takes `off_path: Option<OffPath>`; the Linux and macOS gate is in `OffPath::of_this_computer`, which answers none on Windows, so the new tries are tested on Windows too. Four tests: the record, a record of another program or with no pid, npm's prefix, and the order.
